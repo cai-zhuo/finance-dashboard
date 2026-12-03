@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>全球金融行情看板 · Global Markets Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script>window.echarts || document.write('<script src="https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"><\/script>');</script>
+<style>
+:root{
+  --bg:#0b0e14; --bg2:#11161f; --panel:#151b26; --panel2:#1a2230;
+  --line:#232c3c; --txt:#e6edf6; --txt2:#9aa7ba; --txt3:#66748c;
+  --accent:#3d8bfd; --up:#f4556e; --down:#21c187; --gold:#e6b85c; --warn:#f0a13a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--txt);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+  font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent); text-decoration:none}
+.wrap{max-width:1480px; margin:0 auto; padding:16px 18px 80px}
+
+/* header */
+header{position:sticky; top:0; z-index:50; background:rgba(11,14,20,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); padding:12px 18px}
+.hd{max-width:1480px; margin:0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:14px}
+.brand{display:flex; flex-direction:column; line-height:1.25}
+.brand h1{font-size:18px; margin:0; font-weight:700; letter-spacing:.3px}
+.brand small{color:var(--txt2); font-size:11.5px}
+.spacer{flex:1 1 auto}
+.ctl{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.ctl .lbl{color:var(--txt3); font-size:12px; margin-right:2px}
+.seg{display:flex; background:var(--bg2); border:1px solid var(--line); border-radius:9px; overflow:hidden}
+.seg button{background:none; border:0; color:var(--txt2); padding:7px 13px; cursor:pointer; font-size:13px; font-family:inherit; transition:all .15s}
+.seg button:hover{color:var(--txt)}
+.seg button.on{background:var(--accent); color:#fff; font-weight:600}
+.btn{background:var(--panel2); border:1px solid var(--line); color:var(--txt); padding:7px 14px; border-radius:9px; cursor:pointer; font-size:13px; font-family:inherit; transition:all .15s}
+.btn:hover{border-color:var(--accent); color:#fff}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600}
+.status{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--txt2); padding:6px 10px; background:var(--bg2); border:1px solid var(--line); border-radius:999px}
+.dot{width:8px; height:8px; border-radius:50%; background:var(--txt3); flex:none}
+.dot.busy{background:var(--warn); animation:pulse 1.2s infinite}
+.dot.ok{background:var(--down)}
+.dot.err{background:var(--up)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.progress{position:fixed; top:0; left:0; height:2px; width:0; background:var(--accent); z-index:100; transition:width .3s ease}
+
+/* category section */
+section{margin-top:26px}
+.sec-hd{display:flex; align-items:baseline; gap:10px; margin:0 0 14px}
+.sec-hd h2{font-size:16px; margin:0; font-weight:700}
+.sec-hd .tag{font-size:11px; color:var(--txt3); background:var(--bg2); border:1px solid var(--line); padding:2px 8px; border-radius:999px}
+.sec-hd .note{font-size:12px; color:var(--txt3)}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px}
+
+/* card */
+.card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 12px 10px; display:flex; flex-direction:column; min-height:230px; position:relative; transition:border-color .2s}
+.card:hover{border-color:#33425c}
+.card.hot{border-color:rgba(240,161,58,.35)}
+.cd-hd{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
+.cd-name{font-weight:600; font-size:13.5px}
+.cd-src{font-size:10.5px; color:var(--txt3); margin-top:2px}
+.cd-quote{text-align:right; line-height:1.2}
+.cd-val{font-size:18px; font-weight:700; font-variant-numeric:tabular-nums}
+.cd-chg{font-size:12px; font-weight:600; font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--txt2)}
+.cd-unit{font-size:11px; color:var(--txt3); font-weight:400}
+.chart{flex:1 1 auto; height:150px; margin-top:8px; width:100%}
+.cd-ft{display:flex; align-items:center; justify-content:space-between; font-size:10.5px; color:var(--txt3); margin-top:6px; border-top:1px solid var(--line); padding-top:6px}
+.cd-ft .b{display:inline-flex; align-items:center; gap:4px}
+.badge{font-size:10px; padding:1px 6px; border-radius:999px; border:1px solid var(--line); color:var(--txt3)}
+.badge.stale{color:var(--gold); border-color:rgba(230,184,92,.4)}
+.badge.err{color:var(--up); border-color:rgba(244,85,110,.4)}
+.badge.live{color:var(--down); border-color:rgba(33,193,135,.4)}
+.badge.static{color:var(--accent); border-color:rgba(61,139,253,.4)}
+.spin{width:12px; height:12px; border:2px solid var(--txt3); border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite; flex:none; display:none}
+.spin.on{display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.skel{position:absolute; inset:0; border-radius:12px; background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.04) 50%,transparent 70%); background-size:200% 100%; animation:shimmer 1.3s infinite; pointer-events:none}
+@keyframes shimmer{to{background-position:-200% 0}}
+.empty{color:var(--txt3); font-size:12px; text-align:center; padding:34px 0}
+
+/* debt wall */
+.debt-note{background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--gold); border-radius:10px; padding:12px 14px; font-size:12.5px; color:var(--txt2); margin-bottom:14px}
+.debt-note b{color:var(--gold)}
+.debt-toolbar{display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap}
+table.debt{width:100%; border-collapse:collapse; font-size:12.5px; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden}
+table.debt th,table.debt td{padding:9px 10px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+table.debt th{background:var(--panel2); color:var(--txt2); font-weight:600; font-size:11.5px; position:sticky; top:0}
+table.debt tr:last-child td{border-bottom:0}
+table.debt tr:hover td{background:rgba(61,139,253,.05)}
+.risk{display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:600}
+.risk.high{background:rgba(244,85,110,.15); color:var(--up)}
+.risk.mid{background:rgba(240,161,58,.15); color:var(--warn)}
+.risk.low{background:rgba(33,193,135,.15); color:var(--down)}
+.dw-form{display:none; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px}
+.dw-form.show{display:grid}
+.dw-form input,.dw-form select{background:var(--bg2); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:8px 10px; font-size:13px; font-family:inherit; width:100%}
+.dw-form label{font-size:11px; color:var(--txt3); display:block; margin-bottom:3px}
+.timeline{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 16px 20px; margin-top:14px}
+.tl-row{position:relative; height:30px; margin:4px 0}
+.tl-label{position:absolute; left:0; top:6px; font-size:11.5px; color:var(--txt2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:26%; z-index:2}
+.tl-track{position:absolute; left:27%; right:0; top:0; height:30px; border-bottom:1px dashed var(--line)}
+.tl-bar{position:absolute; top:9px; height:12px; border-radius:3px; opacity:.85}
+.tl-axis{position:relative; height:22px; margin-left:27%; margin-top:8px}
+.tl-axis span{position:absolute; font-size:10px; color:var(--txt3); transform:translateX(-50%)}
+footer{margin-top:34px; padding-top:16px; border-top:1px solid var(--line); font-size:11.5px; color:var(--txt3)}
+footer b{color:var(--txt2)}
+@media(max-width:640px){
+  .grid{grid-template-columns:1fr 1fr}
+  .brand h1{font-size:15px}
+  .tl-label{max-width:40%}
+  .tl-track{left:42%}
+  .tl-axis{margin-left:42%}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<header>
+  <div class="hd">
+    <div class="brand">
+      <h1>全球金融行情看板</h1>
+      <small>金属 · 指数 · 加密货币 · 汇率 · 商品 · 房地产 · 债券 · AI 债务墙</small>
+    </div>
+    <div class="spacer"></div>
+    <div class="ctl">
+      <span class="lbl">时间范围</span>
+      <div class="seg" id="rangeSeg"></div>
+      <span class="lbl" style="margin-left:8px">颗粒度</span>
+      <div class="seg" id="granSeg"></div>
+      <button class="btn primary" id="refreshBtn">立即刷新</button>
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">就绪</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div id="sections"></div>
+
+  <section id="debtwall">
+    <div class="sec-hd"><h2>AI 债务墙 / 算力承诺到期墙</h2><span class="tag">人工维护 · 可编辑 · 本地保存</span></div>
+    <div class="debt-note">
+      <b>观察逻辑：</b>「AI 债务墙」关注的是为 AI/算力扩张而借入的<b>债务与长期承诺</b>（GPU 抵押贷款、数据中心租约、云资本开支、可转债、循环信贷）<b>集中到期 / 需再融资</b>的时间窗口。
+      风险传导路径：高杠杆 IDC / 算力云（CoreWeave、万国数据 GDS、SMCI 等）在利率高位再融资成本上升；若 AI 需求或算力利用率不及预期，GPU 残值与租金双降 → 抵押物减值 → 触发追加保证金/违约条款 → 信用风险连锁。
+      <b>建议盯住：</b>①高杠杆 IDC 的债券/可转债到期日历与信用利差；②数据中心利用率与租金；③GPU 二手价格；④云厂商 RPO/capex 指引；⑤再融资窗口的利率环境。
+      下面为<b>人工维护的参考清单</b>（数据可能过时，请自行核实并更新），用于定位风险集中度，不构成投资建议。
+    </div>
+    <div class="debt-toolbar">
+      <button class="btn primary" id="dwAdd">＋ 添加条目</button>
+      <button class="btn" id="dwReset">恢复默认清单</button>
+      <span style="font-size:11.5px;color:var(--txt3)">点击表格行可编辑；到期时间按到期日绘制时间轴（红=高/橙=中/绿=低风险）。</span>
+    </div>
+    <div class="dw-form" id="dwForm">
+      <div><label>主体 / 机构</label><input id="dwName" placeholder="如 CoreWeave" /></div>
+      <div><label>工具 / 项目</label><input id="dwInstr" placeholder="如 优先担保贷款" /></div>
+      <div><label>类型</label>
+        <select id="dwType"><option>债务</option><option>承诺</option><option>可转债</option><option>租约</option><option>对照/其他</option></select>
+      </div>
+      <div><label>到期时间 (YYYY-MM 或 YYYY)</label><input id="dwDue" placeholder="2029-06" /></div>
+      <div><label>规模（约）</label><input id="dwAmt" placeholder="$10B / ¥xx亿" /></div>
+      <div><label>风险等级</label>
+        <select id="dwRisk"><option value="high">高</option><option value="mid">中</option><option value="low">低</option></select>
+      </div>
+      <div style="grid-column:1/-1"><label>说明 / 风险点</label><input id="dwNote" placeholder="一句话说明" /></div>
+      <div style="grid-column:1/-1;display:flex;gap:8px">
+        <button class="btn primary" id="dwSave">保存</button>
+        <button class="btn" id="dwCancel">取消</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="debt" id="dwTable">
+        <thead><tr><th style="width:120px">主体</th><th style="width:130px">工具/项目</th><th>类型</th><th>到期</th><th>规模(约)</th><th>风险</th><th>说明</th><th></th></tr></thead>
+        <tbody id="dwBody"></tbody>
+      </table>
+    </div>
+    <div class="timeline">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <b style="font-size:13px">到期时间轴</b>
+        <span style="font-size:11px;color:var(--txt3)">横轴：年份 · 条长：到期时间先后（仅展示可解析到期日的条目）</span>
+      </div>
+      <div id="dwTimeline"></div>
+    </div>
+  </section>
+
+  <footer>
+    <b>数据来源与说明：</b>
+    行情价格：东方财富 (push2his.eastmoney.com / datacenter.eastmoney.com)、腾讯行情 (web.ifzq.gtimg.cn)、Gate.io (api.gateio.ws)，均为公开免密钥接口；
+    国债收益率：东方财富数据中心「中美国债收益率」与新浪财经债券行情 (JSONP)；
+    中国 70 城房价：东方财富数据中心「新房价指数」，按城市归并为一线/二线/三线；
+    美国房价：S&amp;P CoreLogic Case-Shiller 内置参考数据（静态，请定期更新）。
+    本看板<b>每次打开实时查询</b>，并优先展示上一次本地缓存；右上角可切换<b>时间范围（最长十年，默认三个月）</b>与<b>颗粒度（日/周/月线）</b>。
+    数据仅作参考，可能有延迟或误差，不构成投资建议。缓存与债务墙编辑保存在浏览器本地 (localStorage)。
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* ============ 工具函数 ============ */
+function $(s){ return document.querySelector(s); }
+function fmt(v, prec){
+  if(v===null || v===undefined || isNaN(v)) return '—';
+  var p = (prec===undefined)?2:prec;
+  return Number(v).toLocaleString('zh-CN',{minimumFractionDigits:p, maximumFractionDigits:p});
+}
+function parseDate(str){
+  if(!str) return null;
+  var s = String(str).replace(/\//g,'-').trim();
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m) return new Date(+m[1], +m[2]-1, +m[3]).getTime();
+  m = s.match(/^(\d{4})-(\d{1,2})/);
+  if(m) return new Date(+m[1], +m[2]-1, 1).getTime();
+  m = s.match(/^(\d{4})/);
+  if(m) return new Date(+m[1], 6, 1).getTime();
+  return null;
+}
+function ymd(ms){
+  var d = new Date(ms);
+  var p = function(n){ return (n<10?'0':'')+n; };
+  return d.getFullYear()+''+p(d.getMonth()+1)+''+p(d.getDate());
+}
+function dash(ms){
+  var d = new Date(ms);
+  var p = function(n){ return (n<10?'0':'')+n; };
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+function now(){ return Date.now(); }
+function clone(o){ return JSON.parse(JSON.stringify(o)); }
+
+/* 请求：带超时 + 重试 */
+function fetchText(url, opt, timeoutMs){
+  opt = opt || {};
+  timeoutMs = timeoutMs || 12000;
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, timeoutMs) : null;
+  var init = { headers: Object.assign({ 'Accept':'*/*' }, opt.headers||{}) };
+  if(ctrl) init.signal = ctrl.signal;
+  return fetch(url, init).then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.text();
+  }).finally(function(){ if(timer) clearTimeout(timer); });
+}
+function fetchJson(url, opt, timeoutMs){
+  return fetchText(url, opt, timeoutMs).then(function(t){ return JSON.parse(t); });
+}
+function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+function resampleDaily(t, c, gran){
+  if(gran === 'day'){ return { t:t.slice(), c:c.slice() }; }
+  var outT=[], outC=[], curKey=null, curLastT=null, curLastC=null;
+  function key(ts){ var d=new Date(ts); if(gran==='month') return d.getFullYear()*12+d.getMonth(); var day=(d.getDay()+6)%7; return new Date(d.getFullYear(), d.getMonth(), d.getDate()-day).getTime(); }
+  function flush(){ if(curKey!==null){ outT.push(curLastT); outC.push(curLastC); } }
+  for(var i=0;i<t.length;i++){
+    var k=key(t[i]);
+    if(curKey===null){ curKey=k; }
+    else if(k!==curKey){ flush(); curKey=k; curLastT=null; curLastC=null; }
+    curLastT=t[i]; if(c[i]!=null) curLastC=c[i];
+  }
+  flush();
+  return { t:outT, c:outC };
+}
+
+/* JSONP（用于新浪债券行情，绕过 CORS） */
+var __jsonpSeq = 0;
+function jsonp(url, cbParam, timeoutMs){
+  timeoutMs = timeoutMs || 12000;
+  return new Promise(function(resolve, reject){
+    var name = '__jsonp_cb_' + (++__jsonpSeq) + '_' + Math.floor(Math.random()*1e6);
+    var done = false;
+    var timer = setTimeout(function(){ cleanup(); reject(new Error('jsonp timeout')); }, timeoutMs);
+    function cleanup(){ if(timer) clearTimeout(timer); try{ delete window[name]; }catch(e){} var s = document.getElementById(name); if(s) s.parentNode.removeChild(s); }
+    window[name] = function(data){ if(done) return; done=true; cleanup(); resolve(data); };
+    var sep = url.indexOf('?')>=0 ? '&' : '?';
+    var s = document.createElement('script');
+    s.id = name;
+    s.src = url + sep + cbParam + '=' + name;
+    s.onerror = function(){ if(done) return; done=true; cleanup(); reject(new Error('jsonp load error')); };
+    document.body.appendChild(s);
+  });
+}
+
+/* ============ 缓存（localStorage，stale-while-revalidate） ============ */
+var CACHE_VER = 'v1';
+function cacheKey(id, gran){ return 'fd:'+CACHE_VER+':'+id+':'+gran; }
+function cacheGet(id, gran){
+  try{
+    var raw = localStorage.getItem(cacheKey(id, gran));
+    if(!raw) return null;
+    var o = JSON.parse(raw);
+    if(!o || !o.s || !o.s.length) return null;
+    return o; // {s:[{n,t,c}], ts}
+  }catch(e){ return null; }
+}
+function cacheSet(id, gran, data){
+  try{ localStorage.setItem(cacheKey(id, gran), JSON.stringify({s:data.s, ts:data.ts})); }
+  catch(e){ /* 配额满时降级：清理最旧 */ try{ localStorage.removeItem(cacheKey(id, gran)); }catch(e2){} }
+}
+function cacheAllKeys(){
+  var keys=[]; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('fd:'+CACHE_VER+':')===0) keys.push(k); } }catch(e){}
+  return keys;
+}
+
+/* ============ 全局状态 ============ */
+var state = { range:'3M', gran:'day' };
+var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y':3650 };
+var GRANS = { 'day':'日线', 'week':'周线', 'month':'月线' };
+var cards = {};  // id -> card object
+var sessionCache = {}; // 会话级共享源缓存（国债/房价等去重）
+
+/* ============ 数据源定义 ============ */
+var TIER1 = ['北京','上海','广州','深圳'];
+var TIER2 = ['天津','重庆','成都','杭州','武汉','南京','西安','长沙','郑州','沈阳','大连','长春','哈尔滨','青岛','宁波','厦门','福州','济南','合肥','南昌','贵阳','昆明','南宁','石家庄','太原','呼和浩特','乌鲁木齐','兰州','银川','西宁','苏州','无锡'];
+var TIER3 = ['唐山','秦皇岛','包头','丹东','锦州','吉林','牡丹江','徐州','扬州','温州','金华','蚌埠','安庆','泉州','九江','赣州','烟台','济宁','洛阳','平顶山','宜昌','襄阳','岳阳','常德','惠州','湛江','韶关','桂林','北海','三亚','泸州','南充','遵义','大理'];
+
+/* 单一价格类 */
+var CATEGORIES = [
+  { id:'metals', title:'金属', tag:'贵金属 / 工业金属', note:'' , items:[
+    { id:'m_gold', name:'黄金 (COMEX)', secid:'101.GC00Y', unit:'美元/盎司', prec:2 },
+    { id:'m_silver', name:'白银 (COMEX)', secid:'101.SI00Y', unit:'美元/盎司', prec:3 },
+    { id:'m_copper', name:'铜 (沪铜主力)', secid:'113.cum', unit:'元/吨', prec:0 },
+    { id:'m_lithium', name:'锂 (碳酸锂主力)', secid:'225.lcm', unit:'元/吨', prec:0 }
+  ]},
+  { id:'indices', title:'指数', tag:'全球主要股指', note:'' , items:[
+    { id:'i_spx', name:'标普500', secid:'100.SPX', unit:'点', prec:2, tc:'usINX' },
+    { id:'i_nasdaq', name:'纳斯达克100', secid:'100.NDX', unit:'点', prec:2, tc:'usNDX' },
+    { id:'i_soxx', name:'SOXX 半导体ETF', secid:'105.SOXX', unit:'美元', prec:2, tc:'usSOXX' },
+    { id:'i_csi500', name:'中证500', secid:'1.000905', unit:'点', prec:2, tc:'sh000905' },
+    { id:'i_csi300', name:'沪深300', secid:'1.000300', unit:'点', prec:2, tc:'sh000300' },
+    { id:'i_sh', name:'上证指数', secid:'1.000001', unit:'点', prec:2, tc:'sh000001' },
+    { id:'i_star50', name:'科创50', secid:'1.000688', unit:'点', prec:2, tc:'sh000688' },
+    { id:'i_chinext', name:'创业板指', secid:'0.399006', unit:'点', prec:2, tc:'sz399006' },
+    { id:'i_semi', name:'国内半导体 (512480)', secid:'1.512480', unit:'元', prec:3, tc:'sh512480' },
+    { id:'i_kospi', name:'韩国KOSPI', secid:'100.KS11', unit:'点', prec:2 }
+  ]},
+  { id:'crypto', title:'虚拟货币', tag:'BTC / ETH', note:'数据源 Gate.io (USDT)' , items:[
+    { id:'c_btc', name:'比特币 BTC', pair:'BTC_USDT', unit:'美元', prec:0 },
+    { id:'c_eth', name:'以太坊 ETH', pair:'ETH_USDT', unit:'美元', prec:2 }
+  ]},
+  { id:'fx', title:'汇率', tag:'离岸人民币 (CNH)', note:'1单位外币折合人民币（日元为100日元）' , items:[
+    { id:'fx_usd', name:'美元 / 人民币', secid:'133.USDCNH', unit:'', prec:4 },
+    { id:'fx_jpy', name:'日元 / 人民币 (100日元)', secid:'133.JPYCNH', unit:'', prec:4 },
+    { id:'fx_eur', name:'欧元 / 人民币', secid:'133.EURCNH', unit:'', prec:4 },
+    { id:'fx_hkd', name:'港币 / 人民币', secid:'133.HKDCNH', unit:'', prec:4 }
+  ]},
+  { id:'commodities', title:'大宗商品', tag:'能源 / 黑色 / 农产品', note:'' , items:[
+    { id:'co_wti', name:'原油 WTI', secid:'102.CL00Y', unit:'美元/桶', prec:2 },
+    { id:'co_sc', name:'原油 SC (国内)', secid:'142.scm', unit:'元/桶', prec:1 },
+    { id:'co_ng', name:'天然气', secid:'102.NG00Y', unit:'美元/MMBtu', prec:3 },
+    { id:'co_rebar', name:'螺纹钢', secid:'113.rbm', unit:'元/吨', prec:0 },
+    { id:'co_iron', name:'铁矿石', secid:'114.im', unit:'元/吨', prec:1 },
+    { id:'co_coal', name:'动力煤', secid:'115.ZCm', unit:'元/吨', prec:1 },
+    { id:'co_coke', name:'焦炭', secid:'114.jm', unit:'元/吨', prec:1 },
+    { id:'co_soy', name:'豆粕', secid:'114.mm', unit:'元/吨', prec:0 },
+    { id:'co_sugar', name:'白糖', secid:'115.SRm', unit:'元/吨', prec:0 }
+  ]}
+];
+
+/* 美股个股 / 公司 */
+var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯克希尔 · Anthropic', note:'七巨头为归一化对比（起点=100）；伯克希尔为 BRK.B 价格；Anthropic 未上市', items:[
+  { id:'us_mag7', name:'美股七巨头（归一化对比）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+    secids:[ {code:'105.AAPL',n:'苹果 AAPL'}, {code:'105.MSFT',n:'微软 MSFT'}, {code:'105.NVDA',n:'英伟达 NVDA'}, {code:'105.GOOGL',n:'谷歌 GOOGL'}, {code:'105.AMZN',n:'亚马逊 AMZN'}, {code:'105.META',n:'Meta META'}, {code:'105.TSLA',n:'特斯拉 TSLA'} ] },
+  { id:'us_brk', name:'伯克希尔·哈撒韦 BRK.B', kind:'sina_us', symbol:'brk.b', unit:'美元', prec:2 },
+  { id:'us_anthropic', name:'Anthropic', kind:'info', note:'私有公司，尚未上市，无公开股价。主要投资方为 Amazon 与 Alphabet；估值随融资轮变化，可关注其融资与并购消息。' }
+]};
+
+/* 债券：多序列卡片 */
+var BONDS = { id:'bonds', title:'债券：国债利率与收益率', tag:'到期收益率 YTM %', note:'收益率(%)；利率以国债期货价格为市场代理，政策利率以官方公告为准', items:[
+  { id:'b_cn', name:'中国国债收益率', kind:'treasury_cn', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
+  { id:'b_us', name:'美国国债收益率', kind:'treasury_us', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
+  { id:'b_jp', name:'日本国债收益率', kind:'treasury_jp', unit:'%', prec:3, tenors:['2年','5年','10年','20年'] },
+  { id:'b_cn_t', name:'中国10年期国债期货(主力)', kind:'em', secid:'220.Tm', unit:'元', prec:3 },
+  { id:'b_spread', name:'中美10年期国债利差(美-中)', kind:'treasury_spread', unit:'百分点', prec:3 }
+]};
+
+/* 房地产：中国 70 城（东方财富数据中心）+ 美国 Case-Shiller（内置静态） */
+var HOUSING = { id:'realestate', title:'房地产价格指数', tag:'月度数据', note:'中国为70城新建商品住宅价格指数按月归并一二三线；美国为 S&P Case-Shiller（静态参考，请定期更新）', items:[
+  { id:'re_cn_1', name:'中国70城 · 一线城市', kind:'house_tier', tier:1, unit:'%', prec:2 },
+  { id:'re_cn_2', name:'中国70城 · 二线城市', kind:'house_tier', tier:2, unit:'%', prec:2 },
+  { id:'re_cn_3', name:'中国70城 · 三线城市', kind:'house_tier', tier:3, unit:'%', prec:2 },
+  { id:'re_us', name:'美国房价 (Case-Shiller)', kind:'static_us', unit:'指数', prec:1 }
+]};
+
+/* ============ 美国 Case-Shiller 静态参考（月度，2000=100，近似值，请更新） ============ */
+var US_CS = [
+ ['2015-01',178.6,173.3,146.9],['2015-06',181.6,176.6,149.3],['2016-01',185.6,181.1,152.5],['2016-06',189.0,184.9,155.4],
+ ['2017-01',193.6,189.7,158.9],['2017-06',198.3,194.8,162.6],['2018-01',203.7,200.4,167.0],['2018-06',208.5,205.6,170.9],
+ ['2019-01',211.9,209.2,173.7],['2019-06',215.7,213.4,176.8],['2020-01',220.2,218.0,180.2],['2020-06',222.5,220.6,182.3],
+ ['2021-01',232.5,230.8,190.3],['2021-06',253.5,252.1,206.8],['2022-01',278.6,277.1,225.5],['2022-06',299.2,297.5,239.8],
+ ['2023-01',296.3,294.9,240.1],['2023-06',296.7,295.6,241.9],['2024-01',304.6,303.8,249.5],['2024-06',315.0,314.3,258.2],
+ ['2025-01',323.4,322.8,265.3],['2025-06',328.9,328.1,270.4]
+];
+
+/* ============ AI 债务墙默认清单 ============ */
+var DEFAULT_DEBT = [
+ { name:'CoreWeave', instr:'优先担保贷款(循环+定期)', type:'债务', due:'2029-06', amt:'≈$10B+', risk:'high', note:'以GPU为抵押的高杠杆AI云，再融资压力大' },
+ { name:'CoreWeave', instr:'可转换票据', type:'可转债', due:'2029-09', amt:'≈$1.8B', risk:'high', note:'2024-25 发行，依赖估值/股价' },
+ { name:'OpenAI', instr:'循环信贷额度', type:'债务', due:'2028-06', amt:'≈$40B', risk:'mid', note:'2025 年新增流动性，支撑算力扩张' },
+ { name:'OpenAI / 甲骨文 / 软银', instr:'Stargate 算力承诺', type:'承诺', due:'2029-12', amt:'≈$500B(4年)', risk:'mid', note:'资本开支承诺，落地节奏待观察' },
+ { name:'Oracle', instr:'云业务 RPO / 数据中心租约', type:'租约', due:'2030', amt:'RPO≈$98B+', risk:'mid', note:'长周期租约，需云需求持续兑现' },
+ { name:'Microsoft', instr:'数据中心长期租约', type:'租约', due:'2030', amt:'≈$100B+', risk:'low', note:'15-20年期，信用极强' },
+ { name:'超微电脑 SMCI', instr:'可转换优先票据', type:'可转债', due:'2029-03', amt:'≈$1.5B', risk:'high', note:'叠加财报/治理风险，波动大' },
+ { name:'万国数据 GDS', instr:'美元债 / 可转债', type:'债务', due:'2026-2029', amt:'≈$10B+', risk:'high', note:'高杠杆IDC，短债集中需再融资' },
+ { name:'世纪互联 VNET', instr:'可转债', type:'可转债', due:'2026', amt:'≈$600M+', risk:'high', note:'短债到期，再融资窗口敏感' },
+ { name:'Digital Realty / Equinix', instr:'债券到期墙', type:'债务', due:'2026-2030', amt:'≈$10B+', risk:'mid', note:'数据中心REITs，评级较高' },
+ { name:'NVIDIA', instr:'现金充裕(对照)', type:'对照/其他', due:'', amt:'现金≈$43B', risk:'low', note:'无重大净债务，作为对照基准' },
+ { name:'Meta / Google / Amazon', instr:'资本开支(股权为主)', type:'承诺', due:'2026', amt:'年capex合计≈$250B+', risk:'low', note:'自有现金流为主，债务风险低' }
+];
+
+/* ============ 数据提供器 ============ */
+function emKlt(gran){ return gran==='week'?102:(gran==='month'?103:101); }
+function tcPeriod(gran){ return gran==='week'?'week':(gran==='month'?'month':'day'); }
+function gateInterval(gran){ return gran==='week'?'7d':(gran==='month'?'1M':'1d'); }
+function tenYearsAgo(){ var d=new Date(); d.setFullYear(d.getFullYear()-10); return d; }
+function begEnd(){ return { beg: ymd(tenYearsAgo().getTime()), end: ymd(now()) }; }
+function lmtFor(gran){ return gran==='day'?3200:(gran==='week'?1200:240); }
+
+function emFetch(secid, gran){
+  var be = begEnd();
+  var url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+encodeURIComponent(secid)+
+    '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56'+
+    '&klt='+emKlt(gran)+'&fqt=1&beg='+be.beg+'&end='+be.end+'&lmt='+lmtFor(gran);
+  return fetchJson(url).then(function(j){
+    var k = j && j.data && j.data.klines;
+    if(!k || !k.length) throw new Error('empty em '+secid);
+    var t=[], c=[];
+    for(var i=0;i<k.length;i++){
+      var p = k[i].split(',');
+      var ts = parseDate(p[0]); if(!ts) continue;
+      var close = parseFloat(p[2]); if(isNaN(close)) continue;
+      t.push(ts); c.push(close);
+    }
+    return { s:[{ n:'', t:t, c:c }] };
+  });
+}
+function tcFetch(code, gran){
+  var url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+encodeURIComponent(code)+','+tcPeriod(gran)+','+dash(tenYearsAgo().getTime())+','+dash(now())+',,qfq';
+  return fetchText(url).then(function(txt){
+    var j = JSON.parse(txt);
+    var node = j && j.data && j.data[code];
+    if(!node) throw new Error('empty tc '+code);
+    var arr = node[tcPeriod(gran)] || node['qfq'+tcPeriod(gran)] || node['day'] || node['week'] || node['month'];
+    if(!arr || !arr.length) throw new Error('empty tc arr '+code);
+    var t=[], c=[];
+    for(var i=0;i<arr.length;i++){
+      var p = arr[i];
+      var ts = parseDate(p[0]); if(!ts) continue;
+      var close = parseFloat(p[2]); if(isNaN(close)) continue;
+      t.push(ts); c.push(close);
+    }
+    return { s:[{ n:'', t:t, c:c }] };
+  });
+}
+async function gateFetch(pair, gran){
+  var interval = gateInterval(gran);
+  var wantBars = gran==='day'?3650:(gran==='week'?520:120);
+  var all = [];
+  var before = '';
+  while(all.length < wantBars){
+    var url = 'https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair='+pair+'&interval='+interval+'&limit=1000';
+    if(before) url += '&before='+before;
+    var arr = await fetchJson(url, {}, 15000);
+    if(!arr || !arr.length) break;
+    all = all.concat(arr);
+    if(arr.length < 1000) break;
+    before = String(arr[0][0]);
+    if(all.length > wantBars + 1000) break;
+  }
+  if(!all.length) throw new Error('empty gate '+pair);
+  var t=[], c=[];
+  for(var i=0;i<all.length;i++){
+    var p = all[i];
+    var ts = parseInt(p[0],10)*1000;
+    var close = parseFloat(p[2]); // gate: [ts, volBase, close, high, low, open, ...]
+    if(isNaN(close)) continue;
+    t.push(ts); c.push(close);
+  }
+  // 升序
+  var idx = t.map(function(_,i){return i;}).sort(function(a,b){return t[a]-t[b];});
+  var T=[],C=[];
+  for(var j=0;j<idx.length;j++){ T.push(t[idx[j]]); C.push(c[idx[j]]); }
+  return { s:[{ n:'', t:T, c:C }] };
+}
+function sinaUsDaily(symbol){
+  return new Promise(function(resolve, reject){
+    var name = '__su' + (Math.random()+'').slice(2);
+    var done = false;
+    function cleanup(){ try{ delete window[name]; }catch(e){} var el=document.getElementById(name); if(el && el.parentNode) el.parentNode.removeChild(el); }
+    var timer = setTimeout(function(){ if(done) return; done=true; cleanup(); reject(new Error('sina us timeout')); }, 16000);
+    window[name] = null;
+    var s = document.createElement('script');
+    s.id = name;
+    s.src = 'https://stock.finance.sina.com.cn/usstock/api/jsonp_v2.php/var%20'+name+'=/US_MinKService.getDailyK?symbol='+encodeURIComponent(symbol)+'&___qn=3';
+    s.onload = function(){ if(done) return; var data = window[name]; done=true; cleanup(); if(data && data.length) resolve(data); else reject(new Error('empty sina us '+symbol)); };
+    s.onerror = function(){ if(done) return; done=true; cleanup(); reject(new Error('sina us load error')); };
+    document.body.appendChild(s);
+  });
+}
+function fetchSinaUs(symbol, gran){
+  return sinaUsDaily(symbol).then(function(rows){
+    var t=[], c=[];
+    rows.forEach(function(r){ var ts=parseDate(r.d); var v=parseFloat(r.c); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
+    var rs = resampleDaily(t, c, gran);
+    return { s:[{ n:'', t:rs.t, c:rs.c }] };
+  });
+}
+
+/* 国债收益率：东方财富数据中心（中国+美国，全历史） */
+var TREASURY_TOKEN = '894050c76af8597a853f5b408b759f5d';
+var CN_TENOR_KEYS = { '2年':'EMM00588704', '5年':'EMM00166462', '10年':'EMM00166466', '30年':'EMM00166469' };
+var US_TENOR_KEYS = { '2年':'EMG00001306', '5年':'EMG00001308', '10年':'EMG00001310', '30年':'EMG00001312' };
+async function fetchTreasury(){
+  if(sessionCache.treasury) return sessionCache.treasury;
+  var all = [];
+  for(var p=1; p<=6; p++){
+    try{
+      var url = 'https://datacenter.eastmoney.com/api/data/get?type=RPTA_WEB_TREASURYYIELD&sty=ALL&st=SOLAR_DATE&sr=-1&token='+TREASURY_TOKEN+'&p='+p+'&ps=500&pageNo='+p+'&pageNum='+p;
+      var j = await fetchJson(url);
+      all = all.concat((j && j.result && j.result.data) || []);
+    }catch(e){ /* 跳过失败页 */ }
+    await sleep(120);
+  }
+  if(!all.length) throw new Error('empty treasury');
+  var seen = {};
+  var rows = [];
+  all.forEach(function(r){ var k = String(r.SOLAR_DATE); if(!seen[k]){ seen[k]=1; rows.push(r); } });
+  rows.sort(function(a,b){ return parseDate(a.SOLAR_DATE)-parseDate(b.SOLAR_DATE); });
+  var dates = rows.map(function(r){ return parseDate(r.SOLAR_DATE); });
+  function extract(keys){
+    var out = {};
+    Object.keys(keys).forEach(function(k){ out[k] = rows.map(function(r){ var v=parseFloat(r[keys[k]]); return isNaN(v)?null:v; }); });
+    return out;
+  }
+  var cn = extract(CN_TENOR_KEYS), us = extract(US_TENOR_KEYS);
+  var res = { dates:dates, cn:cn, us:us };
+  sessionCache.treasury = res;
+  return res;
+}
+/* 日本国债收益率：新浪 JSONP */
+function fetchJpYields(){
+  if(sessionCache.jp) return Promise.resolve(sessionCache.jp);
+  var syms = { '2年':'JP2YT', '5年':'JP5YT', '10年':'JP10YT', '20年':'JP20YT' };
+  var keys = Object.keys(syms);
+  var jobs = keys.map(function(k){
+    return jsonp('https://bond.finance.sina.com.cn/hq/gb/daily?symbol='+syms[k], 'callback').then(function(j){
+      var arr = j && j.result && j.result.data;
+      var t=[], c=[];
+      (arr||[]).forEach(function(p){ var ts=parseDate(p.d); var v=parseFloat(p.c); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
+      return { k:k, t:t, c:c };
+    });
+  });
+  return Promise.all(jobs).then(function(list){
+    var res = {};
+    list.forEach(function(o){ res[o.k] = { t:o.t, c:o.c }; });
+    sessionCache.jp = res;
+    return res;
+  });
+}
+
+/* 中国 70 城房价：东方财富数据中心，按城市归并一二三线 */
+var CITY_KEYS = { tier1:TIER1, tier2:TIER2, tier3:TIER3 };
+async function fetchHouse(){
+  if(sessionCache.house) return sessionCache.house;
+  function avg(arr){ if(!arr.length) return null; var s=0; for(var i=0;i<arr.length;i++) s+=arr[i]; return s/arr.length; }
+  async function tierAgg(tier){
+    var cities = CITY_KEYS['tier'+tier];
+    var filter = '(CITY in (' + cities.map(function(c){ return '"'+c+'"'; }).join(',') + '))';
+    var rows = [];
+    var page = 1, totalPages = 999;
+    while(page <= totalPages){
+      var url = 'https://datacenter.eastmoney.com/api/data/get?type=RPT_ECONOMY_HOUSE_PRICE&sty=ALL&filter='+encodeURIComponent(filter)+'&p='+page+'&ps=500';
+      var j;
+      try { j = await fetchJson(url); } catch(e){ break; }
+      var data = (j && j.result && j.result.data) || [];
+      totalPages = (j && j.result && j.result.pages) || totalPages;
+      rows = rows.concat(data);
+      if(!data.length || data.length < 500) break;
+      page++;
+      await sleep(150);
+    }
+    // 按月份聚合：同比/环比指数减去100即百分数变化
+    var byMonth = {};
+    rows.forEach(function(r){
+      var m = String(r.REPORT_DATE||'').slice(0,7);
+      if(!m) return;
+      if(!byMonth[m]) byMonth[m] = { same:[], seq:[] };
+      var same = parseFloat(r.FIRST_COMHOUSE_SAME), seq = parseFloat(r.FIRST_COMHOUSE_SEQUENTIAL);
+      if(!isNaN(same)) byMonth[m].same.push(same - 100);
+      if(!isNaN(seq)) byMonth[m].seq.push(seq - 100);
+    });
+    var months = Object.keys(byMonth).sort();
+    var t=[], sameC=[], seqC=[];
+    months.forEach(function(m){ t.push(parseDate(m+'-01')); sameC.push(avg(byMonth[m].same)); seqC.push(avg(byMonth[m].seq)); });
+    return { t:t, same:sameC, seq:seqC };
+  }
+  var r = await Promise.all([tierAgg(1), tierAgg(2), tierAgg(3)]);
+  var res = { t1:r[0], t2:r[1], t3:r[2] };
+  sessionCache.house = res;
+  return res;
+}
+
+/* ============ 单序列卡片的数据获取（含回退） ============ */
+function fetchSingle(item, gran){
+  var src = item.pair ? 'gate' : 'em';
+  function go(){
+    if(item.pair) return gateFetch(item.pair, gran);
+    return emFetch(item.secid, gran).catch(function(){ if(item.tc) return tcFetch(item.tc, gran); throw new Error('em+tc fail'); });
+  }
+  return go().catch(function(){
+    if(item.tc && item.secid){ return tcFetch(item.tc, gran); }
+    throw new Error('fetch fail '+item.id);
+  });
+}
+
+/* 获取某工具完整序列（多序列/单序列统一返回 {s:[{n,t,c}], src, ts}） */
+function fetchInstrument(item, gran){
+  if(item.kind){
+    if(item.kind === 'treasury_cn') return fetchTreasury().then(function(d){
+      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.cn[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
+    });
+    if(item.kind === 'treasury_us') return fetchTreasury().then(function(d){
+      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.us[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
+    });
+    if(item.kind === 'treasury_jp') return fetchJpYields().then(function(d){
+      return { s:item.tenors.map(function(k){ var o=d[k]; var rs=resampleDaily(o.t, o.c, gran); return { n:k, t:rs.t, c:rs.c }; }), src:'新浪·全球国债' };
+    });
+    if(item.kind === 'treasury_spread') return fetchTreasury().then(function(d){
+      var cn10 = d.cn['10年'], us10 = d.us['10年'];
+      var t=[], c=[];
+      for(var i=0;i<d.dates.length;i++){ if(cn10[i]==null||us10[i]==null) continue; t.push(d.dates[i]); c.push(us10[i]-cn10[i]); }
+      var rs = resampleDaily(t, c, gran);
+      return { s:[{ n:'美10Y - 中10Y', t:rs.t, c:rs.c }], src:'东财·中美国债收益率(计算)' };
+    });
+    if(item.kind === 'house_tier'){
+      return fetchHouse().then(function(d){
+        var o = item.tier===1?d.t1:(item.tier===2?d.t2:d.t3);
+        return { s:[{ n:'同比 YoY', t:o.t, c:o.same }, { n:'环比 MoM', t:o.t, c:o.seq }], src:'东财·70城房价(归并)' };
+      });
+    }
+    if(item.kind === 'static_us'){
+      var t=[], hi=[], mid=[], lo=[];
+      US_CS.forEach(function(r){ t.push(parseDate(r[0]+'-01')); mid.push(r[1]); hi.push(r[2]); lo.push(r[3]); });
+      return Promise.resolve({ s:[{ n:'中价位(二线)', t:t, c:mid }, { n:'高价位(一线)', t:t, c:hi }, { n:'低价位(三线)', t:t, c:lo }], src:'S&P Case-Shiller(静态参考)' });
+    }
+    if(item.kind === 'em_multi'){
+      var jobs = item.secids.map(function(sd){
+        return emFetch(sd.code, gran).then(function(d){ return { n:sd.n, t:d.s[0].t, c:d.s[0].c }; });
+      });
+      return Promise.all(jobs).then(function(list){ return { s:list, src:'东财行情·归一化' }; });
+    }
+    if(item.kind === 'sina_us'){
+      return fetchSinaUs(item.symbol, gran).then(function(d){ d.src='新浪·美股日线'; return d; });
+    }
+    if(item.kind === 'em'){
+      return emFetch(item.secid, gran).then(function(d){ d.src='东财行情'; return d; });
+    }
+  }
+  return fetchSingle(item, gran).then(function(d){ d.src = item.pair ? 'Gate.io' : '东财行情'; return d; });
+}
+
+/* ============ 渲染 ============ */
+function buildSections(){
+  var root = $('#sections');
+  root.innerHTML = '';
+  var sections = CATEGORIES.concat([STOCKS, BONDS, HOUSING]);
+  sections.forEach(function(sec){
+    var el = document.createElement('section');
+    el.id = sec.id;
+    var hd = document.createElement('div'); hd.className='sec-hd';
+    hd.innerHTML = '<h2>'+sec.title+'</h2><span class="tag">'+sec.tag+'</span>'+(sec.note?'<span class="note">'+sec.note+'</span>':'');
+    el.appendChild(hd);
+    var grid = document.createElement('div'); grid.className='grid';
+    el.appendChild(grid);
+    root.appendChild(el);
+    sec.items.forEach(function(item){ if(item.kind==='info') grid.appendChild(buildInfoCard(item)); else grid.appendChild(buildCard(item)); });
+  });
+}
+function buildInfoCard(item){
+  var el = document.createElement('div');
+  el.className = 'card';
+  el.id = 'card-'+item.id;
+  el.innerHTML = '<div class="cd-hd"><div><div class="cd-name">'+item.name+'</div><div class="cd-src">状态：私有 / 未上市</div></div></div>'+
+    '<div class="empty" style="padding:26px 6px;text-align:left;line-height:1.75">'+item.note+'</div>'+
+    '<div class="cd-ft"><span><span class="badge static">非上市</span></span><span>—</span></div>';
+  cards[item.id] = { item:item, el:el, chart:null, data:null, dirty:false, rendered:true };
+  return el;
+}
+function buildCard(item){
+  var card = document.createElement('div');
+  card.className = 'card';
+  card.id = 'card-'+item.id;
+  card.innerHTML =
+    '<div class="cd-hd">'+
+      '<div><div class="cd-name">'+item.name+'</div><div class="cd-src" data-role="src">—</div></div>'+
+      '<div class="cd-quote"><div class="cd-val" data-role="val">—</div><div class="cd-chg" data-role="chg">—</div><div class="cd-unit">'+item.unit+'</div></div>'+
+    '</div>'+
+    '<div class="chart" data-role="chart"></div>'+
+    '<div class="cd-ft"><span><span class="badge" data-role="badge">等待数据</span></span><span class="b"><span class="spin" data-role="spin"></span><span data-role="time">—</span></span></div>';
+  cards[item.id] = { item:item, el:card, chart:null, data:null, dirty:false, rendered:false };
+  return card;
+}
+
+var charts = {};
+function getChart(item){
+  var c = cards[item.id];
+  var el = c.el.querySelector('[data-role="chart"]');
+  if(!c.chart && window.echarts){
+    el.innerHTML = '';
+    c.chart = echarts.init(el, null, { renderer:'canvas' });
+  }
+  return c.chart;
+}
+function fmtAxis(v){
+  var a = Math.abs(v);
+  if(a>=1e6) return (v/1e6).toFixed(1)+'M';
+  if(a>=1e4) return (v/1e4).toFixed(1)+'万';
+  return String(Math.round(v*100)/100);
+}
+function renderCard(item, data){
+  var c = cards[item.id];
+  c.data = data;
+  var chart = getChart(item);
+  if(!chart){ c.el.querySelector('[data-role="chart"]').innerHTML = '<div class="empty">图表库加载中…</div>'; }
+  // 顶部行情（取第一序列最后一个有效值）
+  var last=null, prev=null;
+  var s0 = data.s[0];
+  for(var _h=0;_h<data.s.length;_h++){ if(data.s[_h].n==='10年'){ s0=data.s[_h]; break; } }
+  if(s0){
+    for(var i=s0.c.length-1;i>=0;i--){ if(s0.c[i]!=null){ last=s0.c[i]; break; } }
+    for(var j=s0.c.length-2;j>=0;j--){ if(s0.c[j]!=null){ prev=s0.c[j]; break; } }
+  }
+  var valEl = c.el.querySelector('[data-role="val"]');
+  var chgEl = c.el.querySelector('[data-role="chg"]');
+  if(item.normalize){
+    valEl.textContent = '归一化';
+    chgEl.className = 'cd-chg flat';
+    chgEl.textContent = data.s.length+' 只 · 起点=100';
+  }
+  else if(last==null){ valEl.textContent='—'; chgEl.textContent=''; }
+  else{
+    valEl.textContent = fmt(last, item.prec);
+    var chg = prev!=null ? (last-prev) : 0;
+    var pct = prev!=null && prev!==0 ? (chg/prev*100) : 0;
+    var cls = chg>0?'up':(chg<0?'down':'flat');
+    var sign = chg>0?'+':'';
+    chgEl.className='cd-chg '+cls;
+    chgEl.textContent = sign+fmt(chg, item.prec)+' ('+sign+fmt(pct,2)+'%)';
+  }
+  c.el.querySelector('[data-role="src"]').textContent = '来源：'+(data.src||'—');
+  if(chart) drawChart(chart, item, data);
+  setBadge(item, data.ok===false?'err':(data.stale?'stale':(data.static?'static':'live')));
+  if(data.ts) c.el.querySelector('[data-role="time"]').textContent = '更新 '+new Date(data.ts).toLocaleTimeString('zh-CN',{hour12:false});
+  c.rendered = true;
+}
+function drawChart(chart, item, data){
+  var cutoff = now() - RANGES[state.range]*86400000;
+  var series = [];
+  var legend = data.s.length>1;
+  data.s.forEach(function(s){
+    var t=[], c=[];
+    for(var i=0;i<s.t.length;i++){
+      if(s.c[i]==null) continue;
+      if(s.t[i] < cutoff) continue;
+      t.push(s.t[i]); c.push(s.c[i]);
+    }
+    if(!t.length) return;
+    if(item.normalize && c[0]){ var _base=c[0]; for(var _k=0;_k<c.length;_k++) c[_k]=c[_k]/_base*100; }
+    series.push({
+      name:s.n, type:'line', data:t.map(function(ts,i){return [ts,c[i]];}),
+      showSymbol:false, smooth:false, connectNulls:true,
+      lineStyle:{ width: legend?1.6:1.8 },
+      emphasis:{ focus:'series' }
+    });
+  });
+  var palette = ['#3d8bfd','#e6b85c','#21c187','#b06ef0','#f0a13a','#7ad0ff','#f4556e'];
+  series.forEach(function(s,i){ s.lineStyle = s.lineStyle||{}; s.itemStyle={ color: palette[i%palette.length] }; s.lineStyle.color = palette[i%palette.length]; if(!legend){ s.areaStyle={ color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:palette[0]+'55'},{offset:1,color:palette[0]+'00'}]) }; } });
+  var opt = {
+    animation:false,
+    grid:{ left: legend?8:6, right:6, top: legend?26:8, bottom:6, containLabel:true },
+    tooltip:{ trigger:'axis', backgroundColor:'rgba(17,22,31,.95)', borderColor:'#33425c', textStyle:{color:'#e6edf6',fontSize:11},
+      formatter:function(ps){
+        var html = '<div style="font-weight:600;margin-bottom:2px">'+new Date(ps[0].value[0]).toLocaleDateString('zh-CN')+'</div>';
+        ps.forEach(function(p){ html += '<div><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+p.color+';margin-right:5px"></span>'+(p.seriesName?'<b>'+p.seriesName+'</b> ':'')+'<b>'+fmt(p.value[1], item.prec)+'</b> '+item.unit+'</div>'; });
+        return html;
+      }
+    },
+    legend: legend?{ top:0, type:'scroll', textStyle:{ color:'#9aa7ba', fontSize:10 }, itemWidth:12, itemHeight:8, icon:'roundRect' } : undefined,
+    xAxis:{ type:'time', axisLine:{lineStyle:{color:'#232c3c'}}, axisLabel:{ color:'#66748c', fontSize:10, hideOverlap:true }, splitLine:{ show:false } },
+    yAxis:{ type:'value', scale:true, axisLabel:{ color:'#66748c', fontSize:10, formatter: fmtAxis }, splitLine:{ lineStyle:{ color:'#1c2432' } } },
+    series: series
+  };
+  chart.setOption(opt, true);
+  chart.resize();
+}
+
+function setBadge(item, kind){
+  var el = cards[item.id].el.querySelector('[data-role="badge"]');
+  if(!el) return;
+  var map = { live:'实时', stale:'缓存', err:'失败', static:'静态参考', wait:'等待数据' };
+  el.className = 'badge ' + kind;
+  el.textContent = map[kind] || kind;
+}
+function setSpin(item, on){
+  var el = cards[item.id].el.querySelector('[data-role="spin"]');
+  if(el) el.className = 'spin'+(on?' on':'');
+}
+
+/* ============ 刷新（礼貌并发 + 缓存优先） ============ */
+var refreshing = false;
+function updateStatus(){
+  var done = state.done || 0, total = state.total || 0, fail = state.fail || 0;
+  var dot = $('#statusDot'), txt = $('#statusText');
+  if(refreshing){
+    dot.className='dot busy';
+    txt.textContent = '更新中 '+done+'/'+total + (fail?(' · 失败'+fail):'');
+  } else if(fail){
+    dot.className='dot err'; txt.textContent = '完成(部分失败)';
+  } else {
+    dot.className='dot ok'; txt.textContent = '已是最新';
+  }
+}
+function setProgress(pct){ $('#progress').style.width = Math.min(100, pct)+'%'; }
+
+function collectTasks(){
+  var tasks = [];
+  var sections = CATEGORIES.concat([STOCKS, BONDS, HOUSING]);
+  sections.forEach(function(sec){ sec.items.forEach(function(item){ if(item.kind!=='info') tasks.push(item); }); });
+  return tasks;
+}
+
+function refreshAll(){
+  if(refreshing) return;
+  refreshing = true;
+  state.done=0; state.fail=0; state.total=collectTasks().length;
+  setProgress(2); updateStatus();
+  var tasks = collectTasks();
+  var i = 0;
+  var running = 0;
+  var CONC = 3;
+  function pump(){
+    while(running < CONC && i < tasks.length){
+      let item = tasks[i++];
+      running++;
+      setSpin(item, true);
+      let gran = state.gran;
+      let ck = (item.kind==='static_us')?'month':gran;
+      fetchInstrument(item, gran).then(function(d){
+        var full = { s:d.s, ts:now(), ok:true, stale:false, src:d.src };
+        cacheSet(item.id, ck, full);
+        renderCard(item, full);
+      }).catch(function(e){
+        state.fail++;
+        var cc = cacheGet(item.id, ck);
+        if(cc){ cc.stale=true; cc.ok=false; renderCard(item, cc); }
+        else { var c=cards[item.id]; if(!c.rendered){ c.el.querySelector('[data-role="chart"]').innerHTML='<div class="empty">暂无数据（数据源限流/失败）<br>'+String((e&&e.message)||'').slice(0,60)+'</div>'; } setBadge(item,'err'); }
+      }).finally(function(){
+        setSpin(item, false);
+        state.done++;
+        setProgress(5 + (state.done/state.total)*95);
+        updateStatus();
+        running--;
+        setTimeout(pump, 400);
+        if(i>=tasks.length && running===0){ refreshing=false; setProgress(100); setTimeout(function(){setProgress(0);},500); updateStatus(); }
+      });
+    }
+  }
+  for(var k=0;k<CONC;k++) pump();
+};
+
+/* 首次加载：先渲染缓存，再后台刷新 */
+function primeFromCache(){
+  var tasks = collectTasks();
+  tasks.forEach(function(item){
+    var gran = state.gran;
+    var ck = (item.kind==='static_us')?'month':gran;
+    var cached = cacheGet(item.id, ck);
+    var c = cards[item.id];
+    if(cached){
+      cached.stale = true;
+      renderCard(item, cached);
+    } else {
+      c.el.querySelector('[data-role="chart"]').innerHTML = '<div class="skel"></div><div class="empty" style="padding-top:50px">加载中…</div>';
+    }
+  });
+}
+
+/* ============ 控制 ============ */
+function buildControls(){
+  var rs = $('#rangeSeg');
+  Object.keys(RANGES).forEach(function(k){
+    var b = document.createElement('button');
+    b.textContent = k;
+    b.dataset.r = k;
+    if(k===state.range) b.className='on';
+    b.onclick = function(){ state.range=k; document.querySelectorAll('#rangeSeg button').forEach(function(x){x.className=x.dataset.r===k?'on':'';}); applyRange(); };
+    rs.appendChild(b);
+  });
+  var gs = $('#granSeg');
+  Object.keys(GRANS).forEach(function(k){
+    var b = document.createElement('button');
+    b.textContent = GRANS[k];
+    b.dataset.g = k;
+    if(k===state.gran) b.className='on';
+    b.onclick = function(){ state.gran=k; document.querySelectorAll('#granSeg button').forEach(function(x){x.className=x.dataset.g===k?'on':'';}); onGranChange(); };
+    gs.appendChild(b);
+  });
+  $('#refreshBtn').onclick = refreshAll;
+}
+function applyRange(){
+  var tasks = collectTasks();
+  tasks.forEach(function(item){
+    var c = cards[item.id];
+    if(c && c.data){ drawChart(c.chart, item, c.data); }
+  });
+}
+function onGranChange(){
+  // 颗粒度变化：清空缓存渲染，重新拉取（静态月度不受影响）
+  var tasks = collectTasks();
+  tasks.forEach(function(item){
+    if(item.kind==='static_us') return;
+    var cached = cacheGet(item.id, state.gran);
+    if(cached){ cached.stale=true; renderCard(item, cached); }
+    else { cards[item.id].rendered=false; }
+  });
+  refreshAll();
+}
+
+/* ============ 债务墙 ============ */
+var debtList = [];
+function loadDebt(){
+  try{ var r = localStorage.getItem('fd:debtwall'); if(r){ debtList = JSON.parse(r); return; } }catch(e){}
+  debtList = clone(DEFAULT_DEBT);
+}
+function saveDebt(){ try{ localStorage.setItem('fd:debtwall', JSON.stringify(debtList)); }catch(e){} }
+function riskLabel(r){ return r==='high'?'高':(r==='mid'?'中':'低'); }
+function renderDebt(){
+  var body = $('#dwBody');
+  body.innerHTML = '';
+  debtList.forEach(function(row, idx){
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td><b>'+row.name+'</b></td><td>'+row.instr+'</td><td>'+row.type+'</td><td>'+row.due+'</td><td>'+row.amt+'</td>'+
+      '<td><span class="risk '+row.risk+'">'+riskLabel(row.risk)+'</span></td><td style="color:var(--txt2)">'+row.note+'</td>'+
+      '<td><button class="btn" data-del="'+idx+'" style="padding:3px 8px;font-size:11px">删除</button></td>';
+    tr.style.cursor='pointer';
+    tr.onclick = function(e){ if(e.target && e.target.getAttribute('data-del')!==null) return; editDebt(idx); };
+    body.appendChild(tr);
+  });
+  body.querySelectorAll('[data-del]').forEach(function(b){
+    b.onclick = function(){ debtList.splice(+b.getAttribute('data-del'),1); saveDebt(); renderDebt(); };
+  });
+  renderTimeline();
+}
+var editingIdx = -1;
+function editDebt(idx){
+  editingIdx = idx;
+  var r = debtList[idx];
+  $('#dwForm').classList.add('show');
+  $('#dwName').value = r.name; $('#dwInstr').value = r.instr; $('#dwType').value = r.type;
+  $('#dwDue').value = r.due; $('#dwAmt').value = r.amt; $('#dwRisk').value = r.risk; $('#dwNote').value = r.note;
+  $('#dwName').focus();
+}
+function renderTimeline(){
+  var el = $('#dwTimeline');
+  el.innerHTML = '';
+  var items = debtList.filter(function(r){ return parseDate(r.due); }).slice();
+  var nowMs = now();
+  var min = nowMs, max = nowMs + 3650*86400000;
+  items.forEach(function(r){ var d=parseDate(r.due); if(d<min) min=d; if(d>max) max=d; });
+  var span = (max-min) || 1;
+  var colors = { high:'#f4556e', mid:'#f0a13a', low:'#21c187' };
+  items.sort(function(a,b){ return parseDate(a.due)-parseDate(b.due); });
+  items.forEach(function(r){
+    var d = parseDate(r.due);
+    var left = (d-min)/span*100; // %
+    var w = r.type==='承诺'||r.type==='租约' ? 3.5 : 1.6;
+    var row = document.createElement('div'); row.className='tl-row';
+    row.innerHTML =
+      '<div class="tl-label" title="'+r.name+'">'+r.name+' · '+r.instr+'</div>'+
+      '<div class="tl-track"><div class="tl-bar" style="left:'+left.toFixed(2)+'%;width:'+w+'%;background:'+(colors[r.risk]||'#66748c')+'" title="'+r.name+':'+r.due+'"></div></div>';
+    el.appendChild(row);
+  });
+  // 年份刻度
+  var axis = document.createElement('div'); axis.className='tl-axis';
+  var years = [];
+  var startYear = new Date(min).getFullYear();
+  var endYear = new Date(max).getFullYear();
+  for(var y=startYear; y<=endYear; y++) years.push(y);
+  years.forEach(function(y){
+    var d = new Date(y,6,1).getTime();
+    var pct = (d-min)/span*100;
+    var sp = document.createElement('span');
+    sp.style.left = pct.toFixed(2)+'%';
+    sp.textContent = y;
+    axis.appendChild(sp);
+  });
+  el.appendChild(axis);
+}
+
+/* ============ 初始化 ============ */
+function init(){
+  buildControls();
+  buildSections();
+  loadDebt();
+  renderDebt();
+  $('#dwAdd').onclick = function(){ editingIdx=-1; $('#dwForm').reset(); $('#dwForm').classList.add('show'); $('#dwName').focus(); };
+  $('#dwCancel').onclick = function(){ $('#dwForm').classList.remove('show'); };
+  $('#dwReset').onclick = function(){ if(confirm('恢复默认债务墙清单？当前自定义将被覆盖。')){ debtList = clone(DEFAULT_DEBT); saveDebt(); renderDebt(); } };
+  $('#dwSave').onclick = function(){
+    var row = { name:$('#dwName').value.trim(), instr:$('#dwInstr').value.trim(), type:$('#dwType').value,
+      due:$('#dwDue').value.trim(), amt:$('#dwAmt').value.trim(), risk:$('#dwRisk').value, note:$('#dwNote').value.trim() };
+    if(!row.name){ alert('请填写主体'); return; }
+    if(editingIdx>=0) debtList[editingIdx]=row; else debtList.push(row);
+    saveDebt(); renderDebt(); $('#dwForm').classList.remove('show');
+  };
+  primeFromCache();
+  refreshAll();
+  var _rt = null;
+  window.addEventListener('resize', function(){ clearTimeout(_rt); _rt = setTimeout(function(){ Object.keys(cards).forEach(function(id){ var c=cards[id]; if(c.chart) c.chart.resize(); }); }, 150); });
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
