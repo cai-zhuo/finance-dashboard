@@ -314,44 +314,30 @@ var TIER3 = ['唐山','秦皇岛','包头','丹东','锦州','吉林','牡丹江
 
 /* 单一价格类 */
 var CATEGORIES = [
-  { id:'metals', title:'金属', tag:'贵金属 / 工业金属', note:'' , items:[
-    { id:'m_gold', name:'黄金 (COMEX)', secid:'101.GC00Y', unit:'美元/盎司', prec:2 },
-    { id:'m_silver', name:'白银 (COMEX)', secid:'101.SI00Y', unit:'美元/盎司', prec:3 },
-    { id:'m_copper', name:'铜 (沪铜主力)', secid:'113.cum', unit:'元/吨', prec:0 },
-    { id:'m_lithium', name:'锂 (碳酸锂主力)', secid:'225.lcm', unit:'元/吨', prec:0 }
+  { id:'metals', title:'金属', tag:'贵金属 / 工业金属', note:'黄金·白银(COMEX)、铜·锂(国内)，归一化起点=100' , items:[
+    { id:'metals_all', name:'金属（归一化对比）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+      secids:[ {code:'101.GC00Y',n:'黄金'}, {code:'101.SI00Y',n:'白银'}, {code:'113.cum',n:'铜'}, {code:'225.lcm',n:'锂'} ] }
   ]},
-  { id:'indices', title:'指数', tag:'全球主要股指', note:'' , items:[
-    { id:'i_spx', name:'标普500', secid:'100.SPX', unit:'点', prec:2, tc:'usINX' },
-    { id:'i_nasdaq', name:'纳斯达克100', secid:'100.NDX', unit:'点', prec:2, tc:'usNDX' },
-    { id:'i_soxx', name:'SOXX 半导体ETF', secid:'105.SOXX', unit:'美元', prec:2, tc:'usSOXX' },
-    { id:'i_csi500', name:'中证500', secid:'1.000905', unit:'点', prec:2, tc:'sh000905' },
-    { id:'i_csi300', name:'沪深300', secid:'1.000300', unit:'点', prec:2, tc:'sh000300' },
-    { id:'i_sh', name:'上证指数', secid:'1.000001', unit:'点', prec:2, tc:'sh000001' },
-    { id:'i_star50', name:'科创50', secid:'1.000688', unit:'点', prec:2, tc:'sh000688' },
-    { id:'i_chinext', name:'创业板指', secid:'0.399006', unit:'点', prec:2, tc:'sz399006' },
-    { id:'i_semi', name:'国内半导体 (512480)', secid:'1.512480', unit:'元', prec:3, tc:'sh512480' },
-    { id:'i_kospi', name:'韩国KOSPI', secid:'100.KS11', unit:'点', prec:2 }
+  { id:'indices', title:'指数', tag:'按市场分组', note:'美国 / 中国各自归一化对比，韩国单独展示' , items:[
+    { id:'idx_us', name:'美国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+      secids:[ {code:'100.SPX',n:'标普500'}, {code:'100.NDX',n:'纳斯达克100'}, {code:'105.SOXX',n:'SOXX'} ] },
+    { id:'idx_cn', name:'中国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'} ] },
+    { id:'idx_kr', name:'韩国KOSPI', kind:'em', secid:'100.KS11', unit:'点', prec:2 }
   ]},
-  { id:'crypto', title:'虚拟货币', tag:'BTC / ETH', note:'数据源 Gate.io (USDT)' , items:[
-    { id:'c_btc', name:'比特币 BTC', pair:'BTC_USDT', unit:'美元', prec:0 },
-    { id:'c_eth', name:'以太坊 ETH', pair:'ETH_USDT', unit:'美元', prec:2 }
+  { id:'crypto', title:'虚拟货币', tag:'BTC / ETH', note:'数据源 Gate.io (USDT)，归一化对比' , items:[
+    { id:'crypto_all', name:'加密货币（归一化）', kind:'gate_multi', normalize:true, unit:'起点=100', prec:1,
+      pairs:[ {code:'BTC_USDT',n:'比特币'}, {code:'ETH_USDT',n:'以太坊'} ] }
   ]},
-  { id:'fx', title:'汇率', tag:'离岸人民币 (CNH)', note:'1单位外币折合人民币（日元为100日元）' , items:[
-    { id:'fx_usd', name:'美元 / 人民币', secid:'133.USDCNH', unit:'', prec:4 },
-    { id:'fx_jpy', name:'日元 / 人民币 (100日元)', secid:'133.JPYCNH', unit:'', prec:4 },
-    { id:'fx_eur', name:'欧元 / 人民币', secid:'133.EURCNH', unit:'', prec:4 },
-    { id:'fx_hkd', name:'港币 / 人民币', secid:'133.HKDCNH', unit:'', prec:4 }
+  { id:'fx', title:'汇率', tag:'离岸人民币 (CNH)', note:'美元/日元/欧元/港币 兑人民币，归一化对比' , items:[
+    { id:'fx_all', name:'人民币汇率（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+      secids:[ {code:'133.USDCNH',n:'美元/人民币'}, {code:'133.JPYCNH',n:'日元/人民币'}, {code:'133.EURCNH',n:'欧元/人民币'}, {code:'133.HKDCNH',n:'港币/人民币'} ] }
   ]},
-  { id:'commodities', title:'大宗商品', tag:'能源 / 黑色 / 农产品', note:'' , items:[
-    { id:'co_wti', name:'原油 WTI', secid:'102.CL00Y', unit:'美元/桶', prec:2 },
-    { id:'co_sc', name:'原油 SC (国内)', secid:'142.scm', unit:'元/桶', prec:1 },
-    { id:'co_ng', name:'天然气', secid:'102.NG00Y', unit:'美元/MMBtu', prec:3 },
-    { id:'co_rebar', name:'螺纹钢', secid:'113.rbm', unit:'元/吨', prec:0 },
-    { id:'co_iron', name:'铁矿石', secid:'114.im', unit:'元/吨', prec:1 },
-    { id:'co_coal', name:'动力煤', secid:'115.ZCm', unit:'元/吨', prec:1 },
-    { id:'co_coke', name:'焦炭', secid:'114.jm', unit:'元/吨', prec:1 },
-    { id:'co_soy', name:'豆粕', secid:'114.mm', unit:'元/吨', prec:0 },
-    { id:'co_sugar', name:'白糖', secid:'115.SRm', unit:'元/吨', prec:0 }
+  { id:'commodities', title:'大宗商品', tag:'能源 / 黑色 / 农产品', note:'按市场分组（国际 / 国内），归一化对比' , items:[
+    { id:'co_intl', name:'国际商品（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+      secids:[ {code:'102.CL00Y',n:'WTI原油'}, {code:'102.NG00Y',n:'天然气'} ] },
+    { id:'co_cn', name:'国内商品（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
+      secids:[ {code:'142.scm',n:'SC原油'}, {code:'113.rbm',n:'螺纹钢'}, {code:'114.im',n:'铁矿石'}, {code:'115.ZCm',n:'动力煤'}, {code:'114.jm',n:'焦炭'}, {code:'114.mm',n:'豆粕'}, {code:'115.SRm',n:'白糖'} ] }
   ]}
 ];
 
@@ -364,19 +350,17 @@ var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯
 ]};
 
 /* 债券：多序列卡片 */
-var BONDS = { id:'bonds', title:'债券：国债利率与收益率', tag:'到期收益率 YTM %', note:'收益率(%)；利率以国债期货价格为市场代理，政策利率以官方公告为准', items:[
-  { id:'b_cn', name:'中国国债收益率', kind:'treasury_cn', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
-  { id:'b_us', name:'美国国债收益率', kind:'treasury_us', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
-  { id:'b_jp', name:'日本国债收益率', kind:'treasury_jp', unit:'%', prec:3, tenors:['2年','5年','10年','20年'] },
+var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'收益率 YTM % + 政策利率 %', note:'每国一张图：国债收益率 + 官方政策利率（阶梯虚线，点击图例可隐藏/显示）', items:[
+  { id:'b_cn', name:'中国国债收益率与利率', kind:'treasury_cn', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
+  { id:'b_us', name:'美国国债收益率与利率', kind:'treasury_us', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
+  { id:'b_jp', name:'日本国债收益率与利率', kind:'treasury_jp', unit:'%', prec:3, tenors:['2年','5年','10年','20年'] },
   { id:'b_cn_t', name:'中国10年期国债期货(主力)', kind:'em', secid:'220.Tm', unit:'元', prec:3 },
   { id:'b_spread', name:'中美10年期国债利差(美-中)', kind:'treasury_spread', unit:'百分点', prec:3 }
 ]};
 
 /* 房地产：中国 70 城（东方财富数据中心）+ 美国 Case-Shiller（内置静态） */
-var HOUSING = { id:'realestate', title:'房地产价格指数', tag:'月度数据', note:'中国为70城新建商品住宅价格指数按月归并一二三线；美国为 S&P Case-Shiller（静态参考，请定期更新）', items:[
-  { id:'re_cn_1', name:'中国70城 · 一线城市', kind:'house_tier', tier:1, unit:'%', prec:2 },
-  { id:'re_cn_2', name:'中国70城 · 二线城市', kind:'house_tier', tier:2, unit:'%', prec:2 },
-  { id:'re_cn_3', name:'中国70城 · 三线城市', kind:'house_tier', tier:3, unit:'%', prec:2 },
+var HOUSING = { id:'realestate', title:'房地产价格指数', tag:'月度 · 同比%', note:'中国70城新建商品住宅价格指数(同比)按一二三线归并到一张图；美国为 S&P Case-Shiller（静态参考）', items:[
+  { id:'re_cn', name:'中国70城房价（一线/二线/三线）', kind:'house_cn', unit:'%', prec:2 },
   { id:'re_us', name:'美国房价 (Case-Shiller)', kind:'static_us', unit:'指数', prec:1 }
 ]};
 
@@ -598,6 +582,54 @@ async function fetchHouse(){
   return res;
 }
 
+function stepSeries(name, t, c){
+  var T = t.slice(), C = c.slice();
+  if(C.length){ T.push(now()); C.push(C[C.length-1]); }
+  return { n:name, t:T, c:C, step:true };
+}
+function fetchLPR(){
+  if(sessionCache.lpr) return Promise.resolve(sessionCache.lpr);
+  var url = 'https://datacenter.eastmoney.com/api/data/get?type=RPTA_WEB_RATE&sty=ALL&p=1&ps=500&token='+TREASURY_TOKEN;
+  return fetchJson(url).then(function(j){
+    var rows = (j && j.result && j.result.data) || [];
+    rows.sort(function(a,b){ return parseDate(a.TRADE_DATE)-parseDate(b.TRADE_DATE); });
+    function build(field, name){
+      var t=[], c=[];
+      rows.forEach(function(r){ var ts=parseDate(r.TRADE_DATE); var v=parseFloat(r[field]); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
+      return stepSeries(name, t, c);
+    }
+    var res = [ build('LPR1Y','1年期LPR'), build('LPR5Y','5年期LPR') ];
+    sessionCache.lpr = res;
+    return res;
+  });
+}
+function fetchUSRate(){
+  if(sessionCache.usrate) return Promise.resolve(sessionCache.usrate);
+  var url = 'https://datacenter.eastmoney.com/api/data/get?type=RPT_ECONOMICVALUE_USA&sty=ALL&filter='+encodeURIComponent('(INDICATOR_ID="EMG00342250")')+'&p=1&ps=500';
+  return fetchJson(url).then(function(j){
+    var rows = (j && j.result && j.result.data) || [];
+    rows.sort(function(a,b){ return parseDate(a.REPORT_DATE)-parseDate(b.REPORT_DATE); });
+    var t=[], c=[];
+    rows.forEach(function(r){ var ts=parseDate(r.REPORT_DATE); var v=parseFloat(r.VALUE); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
+    var res = [ stepSeries('联邦基金利率(上限)', t, c) ];
+    sessionCache.usrate = res;
+    return res;
+  });
+}
+function fetchJPRate(){
+  if(sessionCache.jprate) return Promise.resolve(sessionCache.jprate);
+  var url = 'https://datacenter.eastmoney.com/api/data/get?type=RPT_ECONOMICVALUE_JPAN&sty=ALL&filter='+encodeURIComponent('(INDICATOR_ID="EMG00342252")')+'&p=1&ps=500';
+  return fetchJson(url).then(function(j){
+    var rows = (j && j.result && j.result.data) || [];
+    rows.sort(function(a,b){ return parseDate(a.REPORT_DATE)-parseDate(b.REPORT_DATE); });
+    var t=[], c=[];
+    rows.forEach(function(r){ var ts=parseDate(r.REPORT_DATE); var v=parseFloat(r.VALUE); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
+    var res = [ stepSeries('日本政策利率', t, c) ];
+    sessionCache.jprate = res;
+    return res;
+  });
+}
+
 /* ============ 单序列卡片的数据获取（含回退） ============ */
 function fetchSingle(item, gran){
   var src = item.pair ? 'gate' : 'em';
@@ -614,14 +646,20 @@ function fetchSingle(item, gran){
 /* 获取某工具完整序列（多序列/单序列统一返回 {s:[{n,t,c}], src, ts}） */
 function fetchInstrument(item, gran){
   if(item.kind){
-    if(item.kind === 'treasury_cn') return fetchTreasury().then(function(d){
-      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.cn[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
+    if(item.kind === 'treasury_cn') return Promise.all([fetchTreasury(), fetchLPR()]).then(function(r){
+      var d=r[0], lpr=r[1];
+      var y = item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.cn[k], gran); return { n:k, t:rs.t, c:rs.c }; });
+      return { s:y.concat(lpr), src:'东财·国债收益率 + LPR' };
     });
-    if(item.kind === 'treasury_us') return fetchTreasury().then(function(d){
-      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.us[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
+    if(item.kind === 'treasury_us') return Promise.all([fetchTreasury(), fetchUSRate()]).then(function(r){
+      var d=r[0], rate=r[1];
+      var y = item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.us[k], gran); return { n:k, t:rs.t, c:rs.c }; });
+      return { s:y.concat(rate), src:'东财·国债收益率 + 联邦基金利率' };
     });
-    if(item.kind === 'treasury_jp') return fetchJpYields().then(function(d){
-      return { s:item.tenors.map(function(k){ var o=d[k]; var rs=resampleDaily(o.t, o.c, gran); return { n:k, t:rs.t, c:rs.c }; }), src:'新浪·全球国债' };
+    if(item.kind === 'treasury_jp') return Promise.all([fetchJpYields(), fetchJPRate()]).then(function(r){
+      var d=r[0], rate=r[1];
+      var y = item.tenors.map(function(k){ var o=d[k]; var rs=resampleDaily(o.t, o.c, gran); return { n:k, t:rs.t, c:rs.c }; });
+      return { s:y.concat(rate), src:'新浪·日债 + 东财·日本政策利率' };
     });
     if(item.kind === 'treasury_spread') return fetchTreasury().then(function(d){
       var cn10 = d.cn['10年'], us10 = d.us['10年'];
@@ -630,10 +668,10 @@ function fetchInstrument(item, gran){
       var rs = resampleDaily(t, c, gran);
       return { s:[{ n:'美10Y - 中10Y', t:rs.t, c:rs.c }], src:'东财·中美国债收益率(计算)' };
     });
-    if(item.kind === 'house_tier'){
+    if(item.kind === 'house_cn'){
       return fetchHouse().then(function(d){
-        var o = item.tier===1?d.t1:(item.tier===2?d.t2:d.t3);
-        return { s:[{ n:'同比 YoY', t:o.t, c:o.same }, { n:'环比 MoM', t:o.t, c:o.seq }], src:'东财·70城房价(归并)' };
+        var tiers = [ {o:d.t1,n:'一线'}, {o:d.t2,n:'二线'}, {o:d.t3,n:'三线'} ];
+        return { s: tiers.map(function(x){ return { n:x.n+'城市·同比', t:x.o.t, c:x.o.same }; }), src:'东财·70城房价(同比归并)' };
       });
     }
     if(item.kind === 'static_us'){
@@ -646,6 +684,12 @@ function fetchInstrument(item, gran){
         return emFetch(sd.code, gran).then(function(d){ return { n:sd.n, t:d.s[0].t, c:d.s[0].c }; });
       });
       return Promise.all(jobs).then(function(list){ return { s:list, src:'东财行情·归一化' }; });
+    }
+    if(item.kind === 'gate_multi'){
+      var gjobs = item.pairs.map(function(pd){
+        return gateFetch(pd.code, gran).then(function(d){ return { n:pd.n, t:d.s[0].t, c:d.s[0].c }; });
+      });
+      return Promise.all(gjobs).then(function(list){ return { s:list, src:'Gate.io·归一化' }; });
     }
     if(item.kind === 'sina_us'){
       return fetchSinaUs(item.symbol, gran).then(function(d){ d.src='新浪·美股日线'; return d; });
@@ -733,7 +777,7 @@ function renderCard(item, data){
   if(item.normalize){
     valEl.textContent = '归一化';
     chgEl.className = 'cd-chg flat';
-    chgEl.textContent = data.s.length+' 只 · 起点=100';
+    chgEl.textContent = data.s.length+' 项 · 起点=100';
   }
   else if(last==null){ valEl.textContent='—'; chgEl.textContent=''; }
   else{
@@ -766,8 +810,9 @@ function drawChart(chart, item, data){
     if(item.normalize && c[0]){ var _base=c[0]; for(var _k=0;_k<c.length;_k++) c[_k]=c[_k]/_base*100; }
     series.push({
       name:s.n, type:'line', data:t.map(function(ts,i){return [ts,c[i]];}),
-      showSymbol:false, smooth:false, connectNulls:true,
-      lineStyle:{ width: legend?1.6:1.8 },
+      showSymbol:false, smooth:false, connectNulls: s.step?false:true,
+      step: s.step?'end':false,
+      lineStyle:{ width: legend?1.6:1.8, type: s.step?'dashed':'solid' },
       emphasis:{ focus:'series' }
     });
   });
