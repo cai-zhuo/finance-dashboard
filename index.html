@@ -1178,13 +1178,17 @@ function renderCompare(){
   compareItems.forEach(function(id){
     var card = cards[id];
     if(!card || !card.data || !card.data.s || !card.data.s.length) return;
-    var s = card.data.s[0];
-    var t=[], c=[];
-    for(var i=0;i<s.t.length;i++){ if(s.c[i]==null) continue; if(s.t[i] < cutoff) continue; t.push(s.t[i]); c.push(s.c[i]); }
-    if(!t.length) return;
-    var base = c[0];
-    if(base && base!==0){ for(var k=0;k<c.length;k++) c[k] = c[k]/base*100; }
-    series.push({ name: card.item.name, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, lineStyle:{width:1.6}, emphasis:{focus:'series'} });
+    var multi = card.data.s.length > 1;
+    card.data.s.forEach(function(s){
+      if(!s || !s.t || !s.t.length) return;
+      var t=[], c=[];
+      for(var i=0;i<s.t.length;i++){ if(s.c[i]==null) continue; if(s.t[i] < cutoff) continue; t.push(s.t[i]); c.push(s.c[i]); }
+      if(!t.length) return;
+      var base = c[0];
+      if(base && base!==0){ for(var k=0;k<c.length;k++) c[k] = c[k]/base*100; }
+      var label = multi ? (card.item.name + (s.n ? ' · '+s.n : '')) : card.item.name;
+      series.push({ name: label, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, connectNulls: s.step?false:true, step: s.step?'end':false, lineStyle:{ width:1.6, type: s.step?'dashed':'solid' }, emphasis:{focus:'series'} });
+    });
   });
   var palette = ['#3d8bfd','#e6b85c','#21c187','#b06ef0','#f0a13a','#7ad0ff','#f4556e','#ff7ad0','#8bd450','#ff9f7a'];
   series.forEach(function(s,i){ s.itemStyle = { color: palette[i%palette.length] }; s.lineStyle.color = palette[i%palette.length]; });
