@@ -449,6 +449,17 @@ var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'
   { id:'b_spread', name:'中美10年期国债利差(美-中)', kind:'treasury_spread', unit:'百分点', prec:3 }
 ]};
 
+/* 美国企业债 / 信用 */
+var CREDIT = { id:'credit', title:'美国企业债 / 信用', tag:'高收益 HY / 投资级 IG', note:'信用利差（走阔=风险上升）最权威但需 FRED/ICE 数据源；此处用 HY/IG 企业债 ETF 作实时代理：高收益跑输投资级=信用风险上升', summary:[
+  { id:'us_hy_ig', name:'高收益 vs 投资级（归一化）', kind:'sina_us_multi', normalize:true, unit:'起点=100', prec:1,
+    symbols:[ {sym:'hyg',n:'高收益 HYG'}, {sym:'lqd',n:'投资级 LQD'} ] }
+], items:[
+  { id:'us_hyg', name:'高收益债 ETF HYG', kind:'sina_us', symbol:'hyg', unit:'美元', prec:2 },
+  { id:'us_lqd', name:'投资级债 ETF LQD', kind:'sina_us', symbol:'lqd', unit:'美元', prec:2 },
+  { id:'us_jnk', name:'高收益债 ETF JNK', kind:'sina_us', symbol:'jnk', unit:'美元', prec:2 },
+  { id:'us_vcit', name:'中期公司债 ETF VCIT', kind:'sina_us', symbol:'vcit', unit:'美元', prec:2 }
+]};
+
 /* 房地产：中国 70 城（东方财富数据中心）+ 美国 Case-Shiller（内置静态） */
 var HOUSING = { id:'realestate', title:'房地产价格指数', tag:'月度 · 同比%', note:'中国70城新建商品住宅价格指数(同比)按一二三线归并到一张图；美国为 S&P Case-Shiller（静态参考）', items:[
   { id:'re_cn', name:'中国70城房价（一线/二线/三线）', kind:'house_cn', unit:'%', prec:2 },
@@ -788,6 +799,12 @@ function fetchInstrument(item, gran){
     if(item.kind === 'sina_us'){
       return fetchSinaUs(item.symbol, gran).then(function(d){ d.src='新浪·美股日线'; return d; });
     }
+    if(item.kind === 'sina_us_multi'){
+      var sjobs = item.symbols.map(function(sd){
+        return fetchSinaUs(sd.sym, gran).then(function(d){ return { n:sd.n, t:d.s[0].t, c:d.s[0].c }; });
+      });
+      return Promise.all(sjobs).then(function(list){ return { s:list, src:'新浪·美股日线·归一化' }; });
+    }
     if(item.kind === 'em'){
       return emFetch(item.secid, gran).then(function(d){ d.src='东财行情'; return d; });
     }
@@ -799,7 +816,7 @@ function fetchInstrument(item, gran){
 function buildSections(){
   var root = $('#sections');
   root.innerHTML = '';
-  var sections = CATEGORIES.concat([STOCKS, BONDS, HOUSING]);
+  var sections = CATEGORIES.concat([STOCKS, BONDS, CREDIT, HOUSING]);
   sections.forEach(function(sec){
     var el = document.createElement('section');
     el.id = sec.id;
@@ -973,7 +990,7 @@ function setProgress(pct){ $('#progress').style.width = Math.min(100, pct)+'%'; 
 
 function collectTasks(){
   var tasks = [];
-  var sections = CATEGORIES.concat([STOCKS, BONDS, HOUSING]);
+  var sections = CATEGORIES.concat([STOCKS, BONDS, CREDIT, HOUSING]);
   sections.forEach(function(sec){
     if(sec.summary) sec.summary.forEach(function(item){ if(item.kind!=='info') tasks.push(item); });
     sec.items.forEach(function(item){ if(item.kind!=='info') tasks.push(item); });
