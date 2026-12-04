@@ -450,7 +450,9 @@ var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'
 ]};
 
 /* 美国企业债 / 信用 */
-var CREDIT = { id:'credit', title:'美国企业债 / 信用', tag:'高收益 HY / 投资级 IG', note:'信用利差（走阔=风险上升）最权威但需 FRED/ICE 数据源；此处用 HY/IG 企业债 ETF 作实时代理：高收益跑输投资级=信用风险上升', summary:[
+var CREDIT = { id:'credit', title:'美国企业债 / 信用', tag:'信用利差 + HY/IG ETF', note:'信用利差走阔=风险上升（数据源 FRED · ICE BofA OAS，需可访问 fred.stlouisfed.org，即需 VPN）；高收益跑输投资级=信用风险上升', summary:[
+  { id:'us_spread', name:'美国信用利差 OAS（%）：高收益 / 投资级 / CCC', kind:'fred_multi', unit:'%', prec:2,
+    series:[ {id:'BAMLH0A0HYM2', n:'高收益 HY OAS'}, {id:'BAMLC0A0CM', n:'投资级 IG OAS'}, {id:'BAMLH0A3HYC', n:'CCC及以下 OAS'} ] },
   { id:'us_hy_ig', name:'高收益 vs 投资级（归一化）', kind:'sina_us_multi', normalize:true, unit:'起点=100', prec:1,
     symbols:[ {sym:'hyg',n:'高收益 HYG'}, {sym:'lqd',n:'投资级 LQD'} ] }
 ], items:[
@@ -731,6 +733,25 @@ function fetchJPRate(){
     return res;
   });
 }
+function fetchFred(seriesId){
+  var url = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+encodeURIComponent(seriesId);
+  return fetchText(url, {}, 20000).then(function(txt){
+    var lines = txt.split('\n');
+    var t=[], c=[];
+    for(var i=1;i<lines.length;i++){
+      var line = lines[i].trim();
+      if(!line) continue;
+      var parts = line.split(',');
+      if(parts.length < 2) continue;
+      var ts = parseDate(parts[0]);
+      var v = parseFloat(parts[1]);
+      if(ts && !isNaN(v)){ t.push(ts); c.push(v); }
+    }
+    if(!t.length) throw new Error('empty fred '+seriesId);
+    return { t:t, c:c };
+  });
+}
+
 
 /* ============ 单序列卡片的数据获取（含回退） ============ */
 function fetchSingle(item, gran){
@@ -804,6 +825,12 @@ function fetchInstrument(item, gran){
         return fetchSinaUs(sd.sym, gran).then(function(d){ return { n:sd.n, t:d.s[0].t, c:d.s[0].c }; });
       });
       return Promise.all(sjobs).then(function(list){ return { s:list, src:'新浪·美股日线·归一化' }; });
+    }
+    if(item.kind === 'fred_multi'){
+      var fjobs = item.series.map(function(sd){
+        return fetchFred(sd.id).then(function(d){ var rs=resampleDaily(d.t, d.c, gran); return { n:sd.n, t:rs.t, c:rs.c }; });
+      });
+      return Promise.all(fjobs).then(function(list){ return { s:list, src:'FRED · ICE BofA OAS' }; });
     }
     if(item.kind === 'em'){
       return emFetch(item.secid, gran).then(function(d){ d.src='东财行情'; return d; });
