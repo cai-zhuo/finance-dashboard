@@ -107,6 +107,26 @@ table.debt tr:hover td{background:rgba(61,139,253,.05)}
 .tl-axis span{position:absolute; font-size:10px; color:var(--txt3); transform:translateX(-50%)}
 footer{margin-top:34px; padding-top:16px; border-top:1px solid var(--line); font-size:11.5px; color:var(--txt3)}
 footer b{color:var(--txt2)}
+.card.wide{ grid-column:1 / -1; min-height:280px }
+.card.wide .chart{ height:240px }
+.card[draggable="true"]{ cursor:grab }
+.card[draggable="true"]:active{ cursor:grabbing }
+.cmp-btn{ background:var(--panel2); border:1px solid var(--line); color:var(--txt2); border-radius:6px; padding:1px 8px; font-size:10.5px; cursor:pointer; margin-right:8px; font-family:inherit }
+.cmp-btn:hover{ border-color:var(--accent); color:#fff }
+#comparePanel{ position:fixed; left:0; right:0; bottom:0; z-index:60; background:rgba(15,19,27,.97); border-top:1px solid var(--line); backdrop-filter:blur(8px) }
+#comparePanel.dragover{ border-top:2px solid var(--accent) }
+#comparePanel .cp-bar{ display:flex; align-items:center; gap:12px; padding:7px 18px; font-size:13px }
+#comparePanel .cp-title{ font-weight:600; white-space:nowrap }
+#comparePanel .cp-hint{ color:var(--txt3); font-size:11.5px; flex:1 }
+#comparePanel .cp-body{ display:none; padding:0 18px 10px }
+#comparePanel.open .cp-body{ display:block }
+#compareChips{ display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 6px }
+.chip{ display:inline-flex; align-items:center; gap:6px; background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:2px 10px; font-size:11.5px }
+.chip-x{ background:none; border:0; color:var(--txt3); cursor:pointer; font-size:14px; line-height:1; padding:0 }
+.chip-x:hover{ color:var(--up) }
+#compareChart{ height:210px }
+body{ padding-bottom:44px }
+body.has-compare{ padding-bottom:300px }
 @media(max-width:640px){
   .grid{grid-template-columns:1fr 1fr}
   .brand h1{font-size:15px}
@@ -183,6 +203,19 @@ footer b{color:var(--txt2)}
       <div id="dwTimeline"></div>
     </div>
   </section>
+
+  <div id="comparePanel">
+    <div class="cp-bar">
+      <span class="cp-title">📊 对比区</span><span id="compareCount" style="color:var(--txt2)"></span>
+      <span class="cp-hint">把下方图表拖动到这里（或点卡片「＋对比」），归一化对比走势 · 点击图例可隐藏/显示</span>
+      <button class="btn" id="compareClear" style="padding:3px 10px;font-size:11.5px">清空</button>
+      <button class="btn" id="compareToggle" style="padding:3px 10px;font-size:11.5px">展开 ▴</button>
+    </div>
+    <div class="cp-body">
+      <div id="compareChips"></div>
+      <div id="compareChart"></div>
+    </div>
+  </div>
 
   <footer>
     <b>数据来源与说明：</b>
@@ -301,7 +334,7 @@ function cacheAllKeys(){
 }
 
 /* ============ 全局状态 ============ */
-var state = { range:'3M', gran:'day' };
+var state = { range:'6M', gran:'day' };
 var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y':3650 };
 var GRANS = { 'day':'日线', 'week':'周线', 'month':'月线' };
 var cards = {};  // id -> card object
@@ -314,39 +347,80 @@ var TIER3 = ['唐山','秦皇岛','包头','丹东','锦州','吉林','牡丹江
 
 /* 单一价格类 */
 var CATEGORIES = [
-  { id:'metals', title:'金属', tag:'贵金属 / 工业金属', note:'黄金·白银(COMEX)、铜·锂(国内)，归一化起点=100' , items:[
+  { id:'metals', title:'金属', tag:'贵金属 / 工业金属', note:'上：归一化对比 · 下：实际价格' , summary:[
     { id:'metals_all', name:'金属（归一化对比）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'101.GC00Y',n:'黄金'}, {code:'101.SI00Y',n:'白银'}, {code:'113.cum',n:'铜'}, {code:'225.lcm',n:'锂'} ] }
+  ], items:[
+    { id:'m_gold', name:'黄金 (COMEX)', kind:'em', secid:'101.GC00Y', unit:'美元/盎司', prec:2 },
+    { id:'m_silver', name:'白银 (COMEX)', kind:'em', secid:'101.SI00Y', unit:'美元/盎司', prec:3 },
+    { id:'m_copper', name:'铜 (沪铜主力)', kind:'em', secid:'113.cum', unit:'元/吨', prec:0 },
+    { id:'m_lithium', name:'锂 (碳酸锂主力)', kind:'em', secid:'225.lcm', unit:'元/吨', prec:0 }
   ]},
-  { id:'indices', title:'指数', tag:'按市场分组', note:'美国 / 中国各自归一化对比，韩国单独展示' , items:[
+  { id:'indices', title:'指数', tag:'按市场分组', note:'上：归一化对比 · 下：实际点位' , summary:[
     { id:'idx_us', name:'美国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'100.SPX',n:'标普500'}, {code:'100.NDX',n:'纳斯达克100'}, {code:'105.SOXX',n:'SOXX'} ] },
     { id:'idx_cn', name:'中国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
-      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'} ] },
-    { id:'idx_kr', name:'韩国KOSPI', kind:'em', secid:'100.KS11', unit:'点', prec:2 }
+      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'} ] }
+  ], items:[
+    { id:'i_spx', name:'标普500', kind:'em', secid:'100.SPX', unit:'点', prec:2 },
+    { id:'i_nasdaq', name:'纳斯达克100', kind:'em', secid:'100.NDX', unit:'点', prec:2 },
+    { id:'i_soxx', name:'SOXX 半导体ETF', kind:'em', secid:'105.SOXX', unit:'美元', prec:2 },
+    { id:'i_csi500', name:'中证500', kind:'em', secid:'1.000905', unit:'点', prec:2 },
+    { id:'i_csi300', name:'沪深300', kind:'em', secid:'1.000300', unit:'点', prec:2 },
+    { id:'i_sh', name:'上证指数', kind:'em', secid:'1.000001', unit:'点', prec:2 },
+    { id:'i_star50', name:'科创50', kind:'em', secid:'1.000688', unit:'点', prec:2 },
+    { id:'i_chinext', name:'创业板指', kind:'em', secid:'0.399006', unit:'点', prec:2 },
+    { id:'i_semi', name:'国内半导体 (512480)', kind:'em', secid:'1.512480', unit:'元', prec:3 },
+    { id:'i_kospi', name:'韩国KOSPI', kind:'em', secid:'100.KS11', unit:'点', prec:2 }
   ]},
-  { id:'crypto', title:'虚拟货币', tag:'BTC / ETH', note:'数据源 Gate.io (USDT)，归一化对比' , items:[
+  { id:'crypto', title:'虚拟货币', tag:'BTC / ETH', note:'上：归一化 · 下：实际价格 (Gate.io USDT)' , summary:[
     { id:'crypto_all', name:'加密货币（归一化）', kind:'gate_multi', normalize:true, unit:'起点=100', prec:1,
       pairs:[ {code:'BTC_USDT',n:'比特币'}, {code:'ETH_USDT',n:'以太坊'} ] }
+  ], items:[
+    { id:'c_btc', name:'比特币 BTC', kind:'gate', pair:'BTC_USDT', unit:'美元', prec:0 },
+    { id:'c_eth', name:'以太坊 ETH', kind:'gate', pair:'ETH_USDT', unit:'美元', prec:2 }
   ]},
-  { id:'fx', title:'汇率', tag:'离岸人民币 (CNH)', note:'美元/日元/欧元/港币 兑人民币，归一化对比' , items:[
+  { id:'fx', title:'汇率', tag:'离岸人民币 (CNH)', note:'上：归一化 · 下：实际汇率' , summary:[
     { id:'fx_all', name:'人民币汇率（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'133.USDCNH',n:'美元/人民币'}, {code:'133.JPYCNH',n:'日元/人民币'}, {code:'133.EURCNH',n:'欧元/人民币'}, {code:'133.HKDCNH',n:'港币/人民币'} ] }
+  ], items:[
+    { id:'fx_usd', name:'美元 / 人民币', kind:'em', secid:'133.USDCNH', unit:'', prec:4 },
+    { id:'fx_jpy', name:'日元 / 人民币 (100日元)', kind:'em', secid:'133.JPYCNH', unit:'', prec:4 },
+    { id:'fx_eur', name:'欧元 / 人民币', kind:'em', secid:'133.EURCNH', unit:'', prec:4 },
+    { id:'fx_hkd', name:'港币 / 人民币', kind:'em', secid:'133.HKDCNH', unit:'', prec:4 }
   ]},
-  { id:'commodities', title:'大宗商品', tag:'能源 / 黑色 / 农产品', note:'按市场分组（国际 / 国内），归一化对比' , items:[
+  { id:'commodities', title:'大宗商品', tag:'能源 / 黑色 / 农产品', note:'上：归一化 · 下：实际价格' , summary:[
     { id:'co_intl', name:'国际商品（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'102.CL00Y',n:'WTI原油'}, {code:'102.NG00Y',n:'天然气'} ] },
     { id:'co_cn', name:'国内商品（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'142.scm',n:'SC原油'}, {code:'113.rbm',n:'螺纹钢'}, {code:'114.im',n:'铁矿石'}, {code:'115.ZCm',n:'动力煤'}, {code:'114.jm',n:'焦炭'}, {code:'114.mm',n:'豆粕'}, {code:'115.SRm',n:'白糖'} ] }
+  ], items:[
+    { id:'co_wti', name:'原油 WTI', kind:'em', secid:'102.CL00Y', unit:'美元/桶', prec:2 },
+    { id:'co_sc', name:'原油 SC (国内)', kind:'em', secid:'142.scm', unit:'元/桶', prec:1 },
+    { id:'co_ng', name:'天然气', kind:'em', secid:'102.NG00Y', unit:'美元/MMBtu', prec:3 },
+    { id:'co_rebar', name:'螺纹钢', kind:'em', secid:'113.rbm', unit:'元/吨', prec:0 },
+    { id:'co_iron', name:'铁矿石', kind:'em', secid:'114.im', unit:'元/吨', prec:1 },
+    { id:'co_coal', name:'动力煤', kind:'em', secid:'115.ZCm', unit:'元/吨', prec:1 },
+    { id:'co_coke', name:'焦炭', kind:'em', secid:'114.jm', unit:'元/吨', prec:1 },
+    { id:'co_soy', name:'豆粕', kind:'em', secid:'114.mm', unit:'元/吨', prec:0 },
+    { id:'co_sugar', name:'白糖', kind:'em', secid:'115.SRm', unit:'元/吨', prec:0 }
   ]}
 ];
 
 /* 美股个股 / 公司 */
-var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯克希尔 · Anthropic', note:'七巨头为归一化对比（起点=100）；伯克希尔为 BRK.B 价格；Anthropic 未上市', items:[
+var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯克希尔 · Anthropic', note:'上：七巨头归一化对比 · 下：实际股价', summary:[
   { id:'us_mag7', name:'美股七巨头（归一化对比）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
-    secids:[ {code:'105.AAPL',n:'苹果 AAPL'}, {code:'105.MSFT',n:'微软 MSFT'}, {code:'105.NVDA',n:'英伟达 NVDA'}, {code:'105.GOOGL',n:'谷歌 GOOGL'}, {code:'105.AMZN',n:'亚马逊 AMZN'}, {code:'105.META',n:'Meta META'}, {code:'105.TSLA',n:'特斯拉 TSLA'} ] },
+    secids:[ {code:'105.AAPL',n:'苹果 AAPL'}, {code:'105.MSFT',n:'微软 MSFT'}, {code:'105.NVDA',n:'英伟达 NVDA'}, {code:'105.GOOGL',n:'谷歌 GOOGL'}, {code:'105.AMZN',n:'亚马逊 AMZN'}, {code:'105.META',n:'Meta META'}, {code:'105.TSLA',n:'特斯拉 TSLA'} ] }
+], items:[
+  { id:'us_aapl', name:'苹果 AAPL', kind:'em', secid:'105.AAPL', unit:'美元', prec:2 },
+  { id:'us_msft', name:'微软 MSFT', kind:'em', secid:'105.MSFT', unit:'美元', prec:2 },
+  { id:'us_nvda', name:'英伟达 NVDA', kind:'em', secid:'105.NVDA', unit:'美元', prec:2 },
+  { id:'us_googl', name:'谷歌 GOOGL', kind:'em', secid:'105.GOOGL', unit:'美元', prec:2 },
+  { id:'us_amzn', name:'亚马逊 AMZN', kind:'em', secid:'105.AMZN', unit:'美元', prec:2 },
+  { id:'us_meta', name:'Meta META', kind:'em', secid:'105.META', unit:'美元', prec:2 },
+  { id:'us_tsla', name:'特斯拉 TSLA', kind:'em', secid:'105.TSLA', unit:'美元', prec:2 },
   { id:'us_brk', name:'伯克希尔·哈撒韦 BRK.B', kind:'sina_us', symbol:'brk.b', unit:'美元', prec:2 },
-  { id:'us_anthropic', name:'Anthropic', kind:'info', note:'私有公司，尚未上市，无公开股价。主要投资方为 Amazon 与 Alphabet；估值随融资轮变化，可关注其融资与并购消息。' }
+  { id:'us_anthropic', name:'Anthropic (ANT)', kind:'sina_us', symbol:'ant', unit:'美元', prec:2 }
 ]};
 
 /* 债券：多序列卡片 */
@@ -691,6 +765,9 @@ function fetchInstrument(item, gran){
       });
       return Promise.all(gjobs).then(function(list){ return { s:list, src:'Gate.io·归一化' }; });
     }
+    if(item.kind === 'gate'){
+      return gateFetch(item.pair, gran).then(function(d){ d.src='Gate.io'; return d; });
+    }
     if(item.kind === 'sina_us'){
       return fetchSinaUs(item.symbol, gran).then(function(d){ d.src='新浪·美股日线'; return d; });
     }
@@ -712,10 +789,15 @@ function buildSections(){
     var hd = document.createElement('div'); hd.className='sec-hd';
     hd.innerHTML = '<h2>'+sec.title+'</h2><span class="tag">'+sec.tag+'</span>'+(sec.note?'<span class="note">'+sec.note+'</span>':'');
     el.appendChild(hd);
+    if(sec.summary && sec.summary.length){
+      var sg = document.createElement('div'); sg.className='grid';
+      sec.summary.forEach(function(item){ sg.appendChild(buildCard(item, true)); });
+      el.appendChild(sg);
+    }
     var grid = document.createElement('div'); grid.className='grid';
     el.appendChild(grid);
     root.appendChild(el);
-    sec.items.forEach(function(item){ if(item.kind==='info') grid.appendChild(buildInfoCard(item)); else grid.appendChild(buildCard(item)); });
+    sec.items.forEach(function(item){ if(item.kind==='info') grid.appendChild(buildInfoCard(item)); else grid.appendChild(buildCard(item, false)); });
   });
 }
 function buildInfoCard(item){
@@ -728,9 +810,9 @@ function buildInfoCard(item){
   cards[item.id] = { item:item, el:el, chart:null, data:null, dirty:false, rendered:true };
   return el;
 }
-function buildCard(item){
+function buildCard(item, wide){
   var card = document.createElement('div');
-  card.className = 'card';
+  card.className = 'card'+(wide?' wide':'');
   card.id = 'card-'+item.id;
   card.innerHTML =
     '<div class="cd-hd">'+
@@ -738,8 +820,14 @@ function buildCard(item){
       '<div class="cd-quote"><div class="cd-val" data-role="val">—</div><div class="cd-chg" data-role="chg">—</div><div class="cd-unit">'+item.unit+'</div></div>'+
     '</div>'+
     '<div class="chart" data-role="chart"></div>'+
-    '<div class="cd-ft"><span><span class="badge" data-role="badge">等待数据</span></span><span class="b"><span class="spin" data-role="spin"></span><span data-role="time">—</span></span></div>';
+    '<div class="cd-ft"><span><span class="badge" data-role="badge">等待数据</span></span><span class="b">'+(wide?'':'<button class="cmp-btn" data-cmp="'+item.id+'">＋对比</button>')+'<span class="spin" data-role="spin"></span><span data-role="time">—</span></span></div>';
   cards[item.id] = { item:item, el:card, chart:null, data:null, dirty:false, rendered:false };
+  if(!wide){
+    card.setAttribute('draggable','true');
+    card.addEventListener('dragstart', function(e){ e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed='copy'; });
+    var cb = card.querySelector('[data-cmp]');
+    if(cb) cb.onclick = function(){ addToCompare(item.id); };
+  }
   return card;
 }
 
@@ -794,6 +882,7 @@ function renderCard(item, data){
   setBadge(item, data.ok===false?'err':(data.stale?'stale':(data.static?'static':'live')));
   if(data.ts) c.el.querySelector('[data-role="time"]').textContent = '更新 '+new Date(data.ts).toLocaleTimeString('zh-CN',{hour12:false});
   c.rendered = true;
+  if(compareItems.indexOf(item.id) >= 0) renderCompare();
 }
 function drawChart(chart, item, data){
   var cutoff = now() - RANGES[state.range]*86400000;
@@ -868,7 +957,10 @@ function setProgress(pct){ $('#progress').style.width = Math.min(100, pct)+'%'; 
 function collectTasks(){
   var tasks = [];
   var sections = CATEGORIES.concat([STOCKS, BONDS, HOUSING]);
-  sections.forEach(function(sec){ sec.items.forEach(function(item){ if(item.kind!=='info') tasks.push(item); }); });
+  sections.forEach(function(sec){
+    if(sec.summary) sec.summary.forEach(function(item){ if(item.kind!=='info') tasks.push(item); });
+    sec.items.forEach(function(item){ if(item.kind!=='info') tasks.push(item); });
+  });
   return tasks;
 }
 
@@ -904,7 +996,7 @@ function refreshAll(){
         updateStatus();
         running--;
         setTimeout(pump, 400);
-        if(i>=tasks.length && running===0){ refreshing=false; setProgress(100); setTimeout(function(){setProgress(0);},500); updateStatus(); }
+        if(i>=tasks.length && running===0){ refreshing=false; setProgress(100); setTimeout(function(){setProgress(0);},500); renderCompare(); updateStatus(); }
       });
     }
   }
@@ -956,6 +1048,7 @@ function applyRange(){
     var c = cards[item.id];
     if(c && c.data){ drawChart(c.chart, item, c.data); }
   });
+  renderCompare();
 }
 function onGranChange(){
   // 颗粒度变化：清空缓存渲染，重新拉取（静态月度不受影响）
@@ -1042,6 +1135,81 @@ function renderTimeline(){
 }
 
 /* ============ 初始化 ============ */
+/* ============ 对比区 ============ */
+var compareItems = [];
+var compareChart = null;
+var compareOpen = false;
+function addToCompare(itemId){
+  var card = cards[itemId];
+  if(!card || !card.item) return;
+  if(compareItems.indexOf(itemId) >= 0) return;
+  compareItems.push(itemId);
+  setCompareOpen(true);
+  renderCompare();
+}
+function removeFromCompare(itemId){
+  compareItems = compareItems.filter(function(x){ return x !== itemId; });
+  renderCompare();
+}
+function setCompareOpen(open){
+  compareOpen = open;
+  var panel = $('#comparePanel');
+  if(panel) panel.classList.toggle('open', open);
+  var tg = $('#compareToggle');
+  if(tg) tg.textContent = open ? '收起 ▾' : '展开 ▴';
+  document.body.classList.toggle('has-compare', open);
+}
+function renderCompare(){
+  var el = $('#compareChart');
+  var chipsEl = $('#compareChips');
+  var cnt = $('#compareCount');
+  if(!el || !chipsEl || !cnt) return;
+  if(!window.echarts){ return; }
+  if(!compareChart){ el.innerHTML=''; compareChart = echarts.init(el); }
+  cnt.textContent = compareItems.length ? '('+compareItems.length+')' : '';
+  if(!compareItems.length){
+    compareChart.clear();
+    chipsEl.innerHTML = '<span style="color:var(--txt3);font-size:12px">暂无对比项：拖动下方任意图表到这里，或点卡片上的「＋对比」</span>';
+    return;
+  }
+  var cutoff = now() - RANGES[state.range]*86400000;
+  var series = [];
+  compareItems.forEach(function(id){
+    var card = cards[id];
+    if(!card || !card.data || !card.data.s || !card.data.s.length) return;
+    var s = card.data.s[0];
+    var t=[], c=[];
+    for(var i=0;i<s.t.length;i++){ if(s.c[i]==null) continue; if(s.t[i] < cutoff) continue; t.push(s.t[i]); c.push(s.c[i]); }
+    if(!t.length) return;
+    var base = c[0];
+    if(base && base!==0){ for(var k=0;k<c.length;k++) c[k] = c[k]/base*100; }
+    series.push({ name: card.item.name, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, lineStyle:{width:1.6}, emphasis:{focus:'series'} });
+  });
+  var palette = ['#3d8bfd','#e6b85c','#21c187','#b06ef0','#f0a13a','#7ad0ff','#f4556e','#ff7ad0','#8bd450','#ff9f7a'];
+  series.forEach(function(s,i){ s.itemStyle = { color: palette[i%palette.length] }; s.lineStyle.color = palette[i%palette.length]; });
+  compareChart.setOption({
+    animation:false,
+    grid:{ left:8, right:8, top:26, bottom:6, containLabel:true },
+    tooltip:{ trigger:'axis', backgroundColor:'rgba(17,22,31,.95)', borderColor:'#33425c', textStyle:{color:'#e6edf6',fontSize:11},
+      formatter:function(ps){
+        var html = '<div style="font-weight:600;margin-bottom:2px">'+new Date(ps[0].value[0]).toLocaleDateString('zh-CN')+'</div>';
+        ps.forEach(function(p){ html += '<div><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+p.color+';margin-right:5px"></span><b>'+p.seriesName+'</b> <b>'+fmt(p.value[1],1)+'</b></div>'; });
+        return html;
+      }
+    },
+    legend:{ top:0, type:'scroll', textStyle:{color:'#9aa7ba',fontSize:10}, itemWidth:12, itemHeight:8, icon:'roundRect' },
+    xAxis:{ type:'time', axisLine:{lineStyle:{color:'#232c3c'}}, axisLabel:{color:'#66748c',fontSize:10,hideOverlap:true}, splitLine:{show:false} },
+    yAxis:{ type:'value', scale:true, axisLabel:{color:'#66748c',fontSize:10}, splitLine:{lineStyle:{color:'#1c2432'}} },
+    series: series
+  }, true);
+  compareChart.resize();
+  chipsEl.innerHTML = compareItems.map(function(id){
+    var name = cards[id] ? cards[id].item.name : id;
+    return '<span class="chip">'+name+' <button class="chip-x" data-rm="'+id+'">×</button></span>';
+  }).join('');
+  chipsEl.querySelectorAll('[data-rm]').forEach(function(b){ b.onclick = function(){ removeFromCompare(b.getAttribute('data-rm')); }; });
+}
+
 function init(){
   buildControls();
   buildSections();
@@ -1057,6 +1225,14 @@ function init(){
     if(editingIdx>=0) debtList[editingIdx]=row; else debtList.push(row);
     saveDebt(); renderDebt(); $('#dwForm').classList.remove('show');
   };
+  var panel = $('#comparePanel');
+  if(panel){
+    panel.addEventListener('dragover', function(e){ e.preventDefault(); panel.classList.add('dragover'); });
+    panel.addEventListener('dragleave', function(e){ panel.classList.remove('dragover'); });
+    panel.addEventListener('drop', function(e){ e.preventDefault(); panel.classList.remove('dragover'); var id = e.dataTransfer.getData('text/plain'); if(id) addToCompare(id); });
+  }
+  $('#compareToggle').onclick = function(){ setCompareOpen(!compareOpen); };
+  $('#compareClear').onclick = function(){ compareItems = []; renderCompare(); };
   primeFromCache();
   refreshAll();
   var _rt = null;
