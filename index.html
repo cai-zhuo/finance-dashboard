@@ -53,6 +53,7 @@ section{margin-top:26px}
 .sec-hd .tag{font-size:11px; color:var(--txt3); background:var(--bg2); border:1px solid var(--line); padding:2px 8px; border-radius:999px}
 .sec-hd .note{font-size:12px; color:var(--txt3)}
 .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px}
+.grid.summary{ margin-bottom:22px; padding-bottom:22px; border-bottom:1px solid var(--line) }
 
 /* card */
 .card{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 12px 10px; display:flex; flex-direction:column; min-height:230px; position:relative; transition:border-color .2s}
@@ -790,7 +791,7 @@ function buildSections(){
     hd.innerHTML = '<h2>'+sec.title+'</h2><span class="tag">'+sec.tag+'</span>'+(sec.note?'<span class="note">'+sec.note+'</span>':'');
     el.appendChild(hd);
     if(sec.summary && sec.summary.length){
-      var sg = document.createElement('div'); sg.className='grid';
+      var sg = document.createElement('div'); sg.className='grid summary';
       sec.summary.forEach(function(item){ sg.appendChild(buildCard(item, true)); });
       el.appendChild(sg);
     }
