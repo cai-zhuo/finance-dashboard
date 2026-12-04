@@ -126,6 +126,8 @@ footer b{color:var(--txt2)}
 .chip-x{ background:none; border:0; color:var(--txt3); cursor:pointer; font-size:14px; line-height:1; padding:0 }
 .chip-x:hover{ color:var(--up) }
 #compareChart{ height:210px }
+.cmp-opt.on{ background:var(--accent); border-color:var(--accent); color:#fff }
+.cmp-lognote{ font-size:11px; color:var(--warn); margin:4px 0 2px; padding:5px 10px; background:rgba(240,161,58,.08); border:1px solid rgba(240,161,58,.25); border-radius:8px }
 body{ padding-bottom:44px }
 body.has-compare{ padding-bottom:300px }
 @media(max-width:640px){
@@ -208,12 +210,15 @@ body.has-compare{ padding-bottom:300px }
   <div id="comparePanel">
     <div class="cp-bar">
       <span class="cp-title">📊 对比区</span><span id="compareCount" style="color:var(--txt2)"></span>
-      <span class="cp-hint">把下方图表拖动到这里（或点卡片「＋对比」），归一化对比走势 · 点击图例可隐藏/显示</span>
+      <span class="cp-hint">拖动图表到这里对比 · 坐标：</span>
+      <button class="btn cmp-opt" id="cmpLog" style="padding:3px 10px;font-size:11.5px" title="对原始价格取对数刻度，比较量级差异大的绝对价格">对数坐标</button>
+      <button class="btn cmp-opt on" id="cmpNorm" style="padding:3px 10px;font-size:11.5px" title="各序列归一到起点=100，比较相对涨跌">归一化</button>
       <button class="btn" id="compareClear" style="padding:3px 10px;font-size:11.5px">清空</button>
       <button class="btn" id="compareToggle" style="padding:3px 10px;font-size:11.5px">展开 ▴</button>
     </div>
     <div class="cp-body">
       <div id="compareChips"></div>
+      <div id="cmpLogNote" class="cmp-lognote" style="display:none">对数坐标：纵轴按对数刻度，相同百分比变化在图上距离相等，便于比较量级差异大的绝对价格（如黄金 vs 白银）。</div>
       <div id="compareChart"></div>
     </div>
   </div>
@@ -1140,6 +1145,7 @@ function renderTimeline(){
 var compareItems = [];
 var compareChart = null;
 var compareOpen = false;
+var compareMode = 'norm'; // 'norm' | 'log' | 'raw'
 function addToCompare(itemId){
   var card = cards[itemId];
   if(!card || !card.item) return;
@@ -1159,6 +1165,11 @@ function setCompareOpen(open){
   var tg = $('#compareToggle');
   if(tg) tg.textContent = open ? '收起 ▾' : '展开 ▴';
   document.body.classList.toggle('has-compare', open);
+}
+function updateCmpOpts(){
+  var n = $('#cmpNorm'), l = $('#cmpLog');
+  if(n) n.classList.toggle('on', compareMode==='norm');
+  if(l) l.classList.toggle('on', compareMode==='log');
 }
 function renderCompare(){
   var el = $('#compareChart');
@@ -1184,27 +1195,36 @@ function renderCompare(){
       var t=[], c=[];
       for(var i=0;i<s.t.length;i++){ if(s.c[i]==null) continue; if(s.t[i] < cutoff) continue; t.push(s.t[i]); c.push(s.c[i]); }
       if(!t.length) return;
-      var base = c[0];
-      if(base && base!==0){ for(var k=0;k<c.length;k++) c[k] = c[k]/base*100; }
+      if(compareMode === 'norm'){
+        var base = c[0];
+        if(base && base!==0){ for(var k=0;k<c.length;k++) c[k] = c[k]/base*100; }
+      }
       var label = multi ? (card.item.name + (s.n ? ' · '+s.n : '')) : card.item.name;
-      series.push({ name: label, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, connectNulls: s.step?false:true, step: s.step?'end':false, lineStyle:{ width:1.6, type: s.step?'dashed':'solid' }, emphasis:{focus:'series'} });
+      series.push({ name: label, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, connectNulls: s.step?false:true, step: s.step?'end':false, lineStyle:{ width:1.6, type: s.step?'dashed':'solid' }, emphasis:{focus:'series'}, unit: card.item.unit, prec: card.item.prec });
     });
   });
   var palette = ['#3d8bfd','#e6b85c','#21c187','#b06ef0','#f0a13a','#7ad0ff','#f4556e','#ff7ad0','#8bd450','#ff9f7a'];
   series.forEach(function(s,i){ s.itemStyle = { color: palette[i%palette.length] }; s.lineStyle.color = palette[i%palette.length]; });
+  var _ln = $('#cmpLogNote');
+  if(_ln) _ln.style.display = (compareMode==='log') ? 'block' : 'none';
   compareChart.setOption({
     animation:false,
     grid:{ left:8, right:8, top:26, bottom:6, containLabel:true },
     tooltip:{ trigger:'axis', backgroundColor:'rgba(17,22,31,.95)', borderColor:'#33425c', textStyle:{color:'#e6edf6',fontSize:11},
       formatter:function(ps){
         var html = '<div style="font-weight:600;margin-bottom:2px">'+new Date(ps[0].value[0]).toLocaleDateString('zh-CN')+'</div>';
-        ps.forEach(function(p){ html += '<div><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+p.color+';margin-right:5px"></span><b>'+p.seriesName+'</b> <b>'+fmt(p.value[1],1)+'</b></div>'; });
+        ps.forEach(function(p){
+          var sr = series[p.seriesIndex];
+          var suffix = compareMode==='norm' ? ' · 起点=100' : (sr && sr.unit ? ' '+sr.unit : '');
+          var prec = compareMode==='norm' ? 1 : (sr && sr.prec!=null ? sr.prec : 2);
+          html += '<div><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+p.color+';margin-right:5px"></span><b>'+p.seriesName+'</b> <b>'+fmt(p.value[1], prec)+'</b>'+suffix+'</div>';
+        });
         return html;
       }
     },
     legend:{ top:0, type:'scroll', textStyle:{color:'#9aa7ba',fontSize:10}, itemWidth:12, itemHeight:8, icon:'roundRect' },
     xAxis:{ type:'time', axisLine:{lineStyle:{color:'#232c3c'}}, axisLabel:{color:'#66748c',fontSize:10,hideOverlap:true}, splitLine:{show:false} },
-    yAxis:{ type:'value', scale:true, axisLabel:{color:'#66748c',fontSize:10}, splitLine:{lineStyle:{color:'#1c2432'}} },
+    yAxis:{ type: compareMode==='log' ? 'log' : 'value', scale: compareMode==='log' ? false : true, axisLabel:{color:'#66748c',fontSize:10}, splitLine:{lineStyle:{color:'#1c2432'}} },
     series: series
   }, true);
   compareChart.resize();
@@ -1238,6 +1258,8 @@ function init(){
   }
   $('#compareToggle').onclick = function(){ setCompareOpen(!compareOpen); };
   $('#compareClear').onclick = function(){ compareItems = []; renderCompare(); };
+  $('#cmpNorm').onclick = function(){ compareMode = (compareMode==='norm' ? 'raw' : 'norm'); updateCmpOpts(); renderCompare(); };
+  $('#cmpLog').onclick = function(){ compareMode = (compareMode==='log' ? 'raw' : 'log'); updateCmpOpts(); renderCompare(); };
   primeFromCache();
   refreshAll();
   var _rt = null;
