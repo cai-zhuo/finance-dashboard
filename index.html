@@ -446,7 +446,7 @@ var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯
 ]};
 
 /* 债券：多序列卡片 */
-var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'收益率 YTM % + 政策利率 %', note:'每国一张图：国债收益率 + 官方政策利率（阶梯虚线，点击图例可隐藏/显示）', items:[
+var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'收益率 YTM % + 政策利率 %', note:'国债收益率(约1~5%) + 官方政策利率(中国LPR约3%、美国联邦基金、日本政策利率)；虚线=政策利率，实线=收益率', tip:'「国债收益率」=到期收益率(YTM)，由市场价格反推，中国2/5/10/30年约1%~2%。「官方政策利率」=央行设定的基准/政策利率：中国用LPR(贷款市场报价利率，1年约3%、5年约3.5%，属贷款利率口径，高于国债收益率属正常)；美国用联邦基金利率；日本用央行政策利率。虚线阶梯=政策利率，实线=国债收益率。', items:[
   { id:'b_cn', name:'中国国债收益率与利率', kind:'treasury_cn', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
   { id:'b_us', name:'美国国债收益率与利率', kind:'treasury_us', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
   { id:'b_jp', name:'日本国债收益率与利率', kind:'treasury_jp', unit:'%', prec:3, tenors:['2年','5年','10年','20年'] },
@@ -716,7 +716,7 @@ function fetchLPR(){
       rows.forEach(function(r){ var ts=parseDate(r.TRADE_DATE); var v=parseFloat(r[field]); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
       return stepSeries(name, t, c);
     }
-    var res = [ build('LPR1Y','1年期LPR'), build('LPR5Y','5年期LPR') ];
+    var res = [ build('LPR1Y','LPR 1年期(贷款利率)'), build('LPR5Y','LPR 5年期(贷款利率)') ];
     sessionCache.lpr = res;
     return res;
   });
