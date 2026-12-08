@@ -711,7 +711,12 @@ async function fetchHouse(){
 function stepSeries(name, t, c){
   var T = t.slice(), C = c.slice();
   if(C.length){ T.push(now()); C.push(C[C.length-1]); }
-  return { n:name, t:T, c:C, step:true };
+  return { n:name, t:T, c:C, step:true, dash:true };
+}
+function stepify(x){
+  var T = x.t.slice(), C = x.c.slice();
+  if(C.length){ T.push(now()); C.push(C[C.length-1]); }
+  return { n:x.n, t:T, c:C, step:true };
 }
 function fetchLPR(){
   if(sessionCache.lpr) return Promise.resolve(sessionCache.lpr);
@@ -825,7 +830,7 @@ var CN_UNEMP = [
 function cnUnempSeries(){
   var t=[], c=[];
   CN_UNEMP.forEach(function(r){ t.push(parseDate(r[0]+'-01')); c.push(r[1]); });
-  return { n:'失业率(静态参考)', t:t, c:c };
+  return stepify({ n:'失业率(静态参考)', t:t, c:c });
 }
 
 
@@ -912,10 +917,10 @@ function fetchInstrument(item, gran){
     }
     if(item.kind === 'macro_cn'){
       return Promise.all([
-        fetchChinaReport('RPT_ECONOMY_GDP', 'SUM_SAME', 'GDP同比'),
+        fetchChinaReport('RPT_ECONOMY_GDP', 'SUM_SAME', 'GDP同比').then(stepify),
         fetchChinaReport('RPT_ECONOMY_CPI', 'NATIONAL_SAME', 'CPI同比'),
         fetchChinaReport('RPT_ECONOMY_PPI', 'BASE_SAME', 'PPI同比'),
-        fetchChinaReport('RPT_ECONOMY_TAX', 'TAX_INCOME_SAME', '税收收入同比'),
+        fetchChinaReport('RPT_ECONOMY_TAX', 'TAX_INCOME_SAME', '税收收入同比').then(stepify),
         Promise.resolve(cnUnempSeries())
       ]).then(function(list){ return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'东财·中国宏观（失业率为静态参考）' }; });
     }
@@ -923,9 +928,9 @@ function fetchInstrument(item, gran){
       var mujobs = [
         fetchEcoValue('USA', 'EMG00000733', 'CPI同比'),
         fetchFred('UNRATE').then(function(d){ return { n:'失业率', t:d.t, c:d.c }; }),
-        fetchFred('GDPC1').then(function(d){ var y=yoySeries(d.t, d.c, 4); return { n:'GDP同比', t:y.t, c:y.c }; }),
+        fetchFred('GDPC1').then(function(d){ var y=yoySeries(d.t, d.c, 4); return stepify({ n:'GDP同比', t:y.t, c:y.c }); }),
         fetchFred('PCEPILFE').then(function(d){ var y=yoySeries(d.t, d.c, 12); return { n:'核心PCE同比', t:y.t, c:y.c }; }),
-        fetchFred('W006RC1Q027SBEA').then(function(d){ var y=yoySeries(d.t, d.c, 4); return { n:'联邦税收同比', t:y.t, c:y.c }; })
+        fetchFred('W006RC1Q027SBEA').then(function(d){ var y=yoySeries(d.t, d.c, 4); return stepify({ n:'联邦税收同比', t:y.t, c:y.c }); })
       ];
       return Promise.all(mujobs.map(function(pr){ return pr.catch(function(){ return null; }); })).then(function(list){ return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'东财+FRED·美国宏观' }; });
     }
@@ -934,7 +939,7 @@ function fetchInstrument(item, gran){
         fetchEcoValue('JPAN', 'EMG00005004', 'CPI同比'),
         fetchEcoValue('JPAN', 'EMG00158099', '核心CPI同比'),
         fetchEcoValue('JPAN', 'EMG00005047', '失业率'),
-        fetchFred('JPNRGDPEXP').then(function(d){ var y=yoySeries(d.t, d.c, 4); return { n:'GDP同比', t:y.t, c:y.c }; })
+        fetchFred('JPNRGDPEXP').then(function(d){ var y=yoySeries(d.t, d.c, 4); return stepify({ n:'GDP同比', t:y.t, c:y.c }); })
       ];
       return Promise.all(mjjobs.map(function(pr){ return pr.catch(function(){ return null; }); })).then(function(list){ return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'东财+FRED·日本宏观' }; });
     }
@@ -1076,7 +1081,7 @@ function drawChart(chart, item, data){
       name:s.n, type:'line', data:t.map(function(ts,i){return [ts,c[i]];}),
       showSymbol:false, smooth:false, connectNulls: s.step?false:true,
       step: s.step?'end':false,
-      lineStyle:{ width: legend?1.6:1.8, type: s.step?'dashed':'solid' },
+      lineStyle:{ width: legend?1.6:1.8, type: s.dash?'dashed':'solid' },
       emphasis:{ focus:'series' }
     });
   });
@@ -1370,7 +1375,7 @@ function renderCompare(){
         if(base && base!==0){ for(var k=0;k<c.length;k++) c[k] = c[k]/base*100; }
       }
       var label = multi ? (card.item.name + (s.n ? ' · '+s.n : '')) : card.item.name;
-      series.push({ name: label, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, connectNulls: s.step?false:true, step: s.step?'end':false, lineStyle:{ width:1.6, type: s.step?'dashed':'solid' }, emphasis:{focus:'series'}, unit: card.item.unit, prec: card.item.prec });
+      series.push({ name: label, type:'line', data: t.map(function(ts,i){return [ts,c[i]];}), showSymbol:false, smooth:false, connectNulls: s.step?false:true, step: s.step?'end':false, lineStyle:{ width:1.6, type: s.dash?'dashed':'solid' }, emphasis:{focus:'series'}, unit: card.item.unit, prec: card.item.prec });
     });
   });
   var palette = ['#3d8bfd','#e6b85c','#21c187','#b06ef0','#f0a13a','#7ad0ff','#f4556e','#ff7ad0','#8bd450','#ff9f7a'];
