@@ -21,6 +21,13 @@ body{
 }
 a{color:var(--accent); text-decoration:none}
 .wrap{max-width:1480px; margin:0 auto; padding:16px 18px 80px}
+html{ scroll-behavior:smooth }
+section{ scroll-margin-top:118px }
+#toc{ display:flex; gap:5px; overflow-x:auto; padding:8px 18px 10px; max-width:1480px; margin:0 auto; scrollbar-width:none }
+#toc::-webkit-scrollbar{ display:none }
+#toc a{ flex:none; font-size:12px; color:var(--txt2); padding:3px 12px; border:1px solid var(--line); border-radius:999px; text-decoration:none; transition:all .15s; white-space:nowrap }
+#toc a:hover{ color:#fff; border-color:var(--accent); background:var(--panel2) }
+#toc a.active{ color:#fff; background:var(--accent); border-color:var(--accent) }
 
 /* header */
 header{position:sticky; top:0; z-index:50; background:rgba(11,14,20,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); padding:12px 18px}
@@ -168,6 +175,7 @@ body.has-compare{ padding-bottom:300px }
       <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">就绪</span></div>
     </div>
   </div>
+  <nav id="toc"></nav>
 </header>
 
 <div class="wrap">
@@ -468,7 +476,7 @@ var CREDIT = { id:'credit', title:'美国企业债 / 信用', tag:'信用利差 
 ]};
 
 /* 宏观经济：中美日 GDP/CPI/失业率/PPI/PCE */
-var MACRO = { id:'macro', title:'宏观经济', tag:'GDP · CPI · 失业率 · PPI/PCE', note:'中国数据来自东方财富；美国失业率/GDP/核心PCE 与日本 GDP 来自 FRED（需 VPN）；除失业率为水平值外均为同比%', tip:'「同比 YoY」=与去年同期比；「环比 MoM」=与上月比。GDP同比=不变价GDP同比（美/日由 FRED 实际GDP计算）。CPI同比=居民消费价格指数同比（通胀）。PPI同比=工业生产者出厂价格同比。核心PCE同比=剔除食品与能源的PCE物价同比（美联储最看重）。失业率：美国U-3、日本总务省口径；中国城镇调查失业率未纳入（官方源浏览器受限）。PMI=采购经理人指数，50为荣枯线，>50扩张、<50收缩。', summary:[
+var MACRO = { id:'macro', title:'宏观经济', tag:'GDP · CPI · 失业率 · PPI/PCE', note:'中国数据来自东方财富（失业率为静态参考）；美国失业率/GDP/核心PCE/联邦税收 与日本 GDP 来自 FRED（需 VPN）；除失业率为水平值外均为同比%', tip:'「同比 YoY」=与去年同期比；「环比 MoM」=与上月比。GDP同比=不变价GDP同比（美/日由 FRED 实际GDP计算）。CPI同比=居民消费价格指数同比（通胀）。PPI同比=工业生产者出厂价格同比。核心PCE同比=剔除食品与能源的PCE物价同比（美联储最看重）。失业率：美国U-3、日本总务省口径；中国城镇调查失业率未纳入（官方源浏览器受限）。PMI=采购经理人指数，50为荣枯线，>50扩张、<50收缩。', summary:[
   { id:'macro_cn', name:'中国：GDP/CPI/PPI 同比（%）', kind:'macro_cn', unit:'%', prec:2 },
   { id:'macro_us', name:'美国：GDP/CPI/核心PCE/失业率', kind:'macro_us', unit:'%', prec:2 },
   { id:'macro_jp', name:'日本：GDP/CPI/核心CPI/失业率', kind:'macro_jp', unit:'%', prec:2 }
@@ -803,6 +811,23 @@ function yoySeries(t, c, periodCount){
   }
   return { t:outT, c:outC };
 }
+var CN_UNEMP = [
+  ['2018-01',5.0],['2018-04',4.9],['2018-07',5.1],['2018-10',4.9],
+  ['2019-01',5.1],['2019-04',5.0],['2019-07',5.3],['2019-10',5.1],
+  ['2020-01',5.3],['2020-04',6.0],['2020-07',5.7],['2020-10',5.3],
+  ['2021-01',5.4],['2021-04',5.1],['2021-07',5.1],['2021-10',5.0],
+  ['2022-01',5.5],['2022-04',6.1],['2022-07',5.4],['2022-10',5.5],
+  ['2023-01',5.6],['2023-04',5.2],['2023-07',5.3],['2023-10',5.0],
+  ['2024-01',5.2],['2024-04',5.0],['2024-07',5.2],['2024-10',5.0],
+  ['2025-01',5.3],['2025-04',5.1],['2025-07',5.2],['2025-10',5.1],
+  ['2026-01',5.2],['2026-04',5.0],['2026-07',5.2],['2026-10',5.2]
+];
+function cnUnempSeries(){
+  var t=[], c=[];
+  CN_UNEMP.forEach(function(r){ t.push(parseDate(r[0]+'-01')); c.push(r[1]); });
+  return { n:'失业率(静态参考)', t:t, c:c };
+}
+
 
 
 
@@ -889,15 +914,18 @@ function fetchInstrument(item, gran){
       return Promise.all([
         fetchChinaReport('RPT_ECONOMY_GDP', 'SUM_SAME', 'GDP同比'),
         fetchChinaReport('RPT_ECONOMY_CPI', 'NATIONAL_SAME', 'CPI同比'),
-        fetchChinaReport('RPT_ECONOMY_PPI', 'BASE_SAME', 'PPI同比')
-      ]).then(function(list){ return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'东财·中国宏观' }; });
+        fetchChinaReport('RPT_ECONOMY_PPI', 'BASE_SAME', 'PPI同比'),
+        fetchChinaReport('RPT_ECONOMY_TAX', 'TAX_INCOME_SAME', '税收收入同比'),
+        Promise.resolve(cnUnempSeries())
+      ]).then(function(list){ return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'东财·中国宏观（失业率为静态参考）' }; });
     }
     if(item.kind === 'macro_us'){
       var mujobs = [
         fetchEcoValue('USA', 'EMG00000733', 'CPI同比'),
         fetchFred('UNRATE').then(function(d){ return { n:'失业率', t:d.t, c:d.c }; }),
         fetchFred('GDPC1').then(function(d){ var y=yoySeries(d.t, d.c, 4); return { n:'GDP同比', t:y.t, c:y.c }; }),
-        fetchFred('PCEPILFE').then(function(d){ var y=yoySeries(d.t, d.c, 12); return { n:'核心PCE同比', t:y.t, c:y.c }; })
+        fetchFred('PCEPILFE').then(function(d){ var y=yoySeries(d.t, d.c, 12); return { n:'核心PCE同比', t:y.t, c:y.c }; }),
+        fetchFred('W006RC1Q027SBEA').then(function(d){ var y=yoySeries(d.t, d.c, 4); return { n:'联邦税收同比', t:y.t, c:y.c }; })
       ];
       return Promise.all(mujobs.map(function(pr){ return pr.catch(function(){ return null; }); })).then(function(list){ return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'东财+FRED·美国宏观' }; });
     }
@@ -1514,9 +1542,21 @@ function refreshSection(secId, btn){
   for(var k=0;k<CONC;k++) pump();
 }
 
+var TOC_LABELS = { metals:'金属', indices:'指数', crypto:'虚拟货币', fx:'汇率', commodities:'大宗商品', stocks:'美股个股', bonds:'债券', credit:'企业债', macro:'宏观经济', realestate:'房地产' };
+function buildToc(){
+  var toc = $('#toc');
+  if(!toc) return;
+  var sections = CATEGORIES.concat([STOCKS, BONDS, CREDIT, MACRO, HOUSING]);
+  var html = '';
+  sections.forEach(function(sec){ html += '<a href="#'+sec.id+'">'+(TOC_LABELS[sec.id]||sec.title)+'</a>'; });
+  html += '<a href="#debtwall">债务墙</a>';
+  toc.innerHTML = html;
+}
+
 function init(){
   buildControls();
   buildSections();
+  buildToc();
   loadDebt();
   renderDebt();
   $('#dwAdd').onclick = function(){ editingIdx=-1; $('#dwForm').reset(); $('#dwForm').classList.add('show'); $('#dwName').focus(); };
