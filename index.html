@@ -28,6 +28,25 @@ section{ scroll-margin-top:118px }
 #toc a{ flex:none; font-size:12px; color:var(--txt2); padding:3px 12px; border:1px solid var(--line); border-radius:999px; text-decoration:none; transition:all .15s; white-space:nowrap }
 #toc a:hover{ color:#fff; border-color:var(--accent); background:var(--panel2) }
 #toc a.active{ color:#fff; background:var(--accent); border-color:var(--accent) }
+.tabs{ display:flex; gap:6px; max-width:1480px; margin:0 auto; padding:10px 18px 0 }
+.tab{ background:none; border:1px solid var(--line); border-bottom:0; color:var(--txt2); border-radius:9px 9px 0 0; padding:6px 16px; cursor:pointer; font-size:13px; font-family:inherit }
+.tab.on{ background:var(--panel); color:#fff }
+.sim-ctl{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:14px 0 4px }
+.sim-ctl select{ background:var(--bg2); border:1px solid var(--line); color:var(--txt); border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; max-width:280px }
+.sim-hint{ color:var(--txt3); font-size:12px; margin-bottom:14px }
+.sim-card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px }
+.sim-head{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap }
+.sim-title{ font-weight:600; font-size:14px }
+.sim-score{ color:var(--down); font-weight:700; font-variant-numeric:tabular-nums }
+.sim-sub{ color:var(--txt3); font-size:11.5px }
+.sim-chart{ height:220px; margin-top:10px }
+.sim-evt{ margin-top:10px; border-top:1px solid var(--line); padding-top:8px }
+.sim-evt-title{ font-size:11.5px; color:var(--txt2); margin-bottom:6px }
+.evt{ display:inline-flex; align-items:baseline; gap:6px; margin:3px 6px 3px 0; padding:2px 10px; border-radius:999px; font-size:11px; border:1px solid var(--line); background:var(--panel2); color:var(--txt) }
+.evt .c{ font-size:10px; white-space:nowrap }
+.evt .d{ color:var(--txt3); font-size:10px; white-space:nowrap }
+.evt.w5{ border-color:rgba(244,85,110,.55) }
+.evt.w4{ border-color:rgba(240,161,58,.55) }
 
 /* header */
 header{position:sticky; top:0; z-index:50; background:rgba(11,14,20,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); padding:12px 18px}
@@ -160,6 +179,10 @@ body.has-compare{ padding-bottom:300px }
 <body>
 <div class="progress" id="progress"></div>
 <header>
+  <div class="tabs">
+    <button class="tab on" id="tabMain">行情看板</button>
+    <button class="tab" id="tabSimilar">历史相似性</button>
+  </div>
   <div class="hd">
     <div class="brand">
       <h1>全球金融行情看板</h1>
@@ -179,6 +202,19 @@ body.has-compare{ padding-bottom:300px }
 </header>
 
 <div class="wrap">
+  <div id="viewSimilar" style="display:none">
+    <div class="sec-hd"><h2>历史相似性分析</h2><span class="tag">走势匹配 · 事件关联</span><span class="note">在所选指数历史中，找与当前走势最相似的时段，并列出当时发生的大事（人工事件库 + 美联储利率变动自动生成）</span></div>
+    <div class="sim-ctl">
+      <span class="lbl">指数</span>
+      <select id="simIndex"></select>
+      <span class="lbl">窗口</span>
+      <div class="seg" id="simWinSeg"></div>
+      <button class="btn primary" id="simFind">查找相似时段</button>
+      <span class="status" id="simStatus" style="display:none"><span class="dot busy"></span><span id="simStatusText">计算中…</span></span>
+    </div>
+    <div class="sim-hint">走势按起点归一化(起点=100)后用 DTW(动态时间规整) 比较形状，再用日收益率相关系数比较节奏；自动排除与当前窗口重叠的历史时段。事件 = 人工维护的大事库 + 由联邦基金利率变动自动生成的「美联储加息/降息」。</div>
+    <div id="simResults"></div>
+  </div>
   <div id="sections"></div>
 
   <section id="debtwall">
@@ -524,11 +560,14 @@ function tenYearsAgo(){ var d=new Date(); d.setFullYear(d.getFullYear()-10); ret
 function begEnd(){ return { beg: ymd(tenYearsAgo().getTime()), end: ymd(now()) }; }
 function lmtFor(gran){ return gran==='day'?3200:(gran==='week'?1200:240); }
 
-function emFetch(secid, gran){
-  var be = begEnd();
+function emFetch(secid, gran, years){
+  years = years || 10;
+  var beg = ymd(new Date(now() - years*365*86400000));
+  var end = ymd(now());
+  var lmt = gran==='day' ? Math.ceil(years*262)+50 : (gran==='week' ? Math.ceil(years*54)+20 : Math.ceil(years*13)+20);
   var url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+encodeURIComponent(secid)+
     '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56'+
-    '&klt='+emKlt(gran)+'&fqt=1&beg='+be.beg+'&end='+be.end+'&lmt='+lmtFor(gran);
+    '&klt='+emKlt(gran)+'&fqt=1&beg='+beg+'&end='+end+'&lmt='+lmt;
   return fetchJson(url).then(function(j){
     var k = j && j.data && j.data.klines;
     if(!k || !k.length) throw new Error('empty em '+secid);
@@ -1558,10 +1597,244 @@ function buildToc(){
   toc.innerHTML = html;
 }
 
+/* 事件库（人工维护，可扩展）：[日期, 类别, 标题, 重要性1-5] */
+var EVENTS = [
+ ['2000-03-10','科技','互联网泡沫破裂：纳斯达克见顶后暴跌',5],
+ ['2001-09-11','战争/地缘','9·11 恐怖袭击，美股随后大跌',5],
+ ['2003-03-20','战争/地缘','伊拉克战争爆发，油价飙升',4],
+ ['2004-06-30','央行/利率','美联储开启加息周期',4],
+ ['2007-08-09','债务/信用','次贷危机爆发，全球信用市场冻结',5],
+ ['2008-03-16','债务/信用','贝尔斯登被救助',4],
+ ['2008-09-15','债务/信用','雷曼兄弟破产，全球金融危机',5],
+ ['2008-10-03','国会/法案','TARP 救助法案(7000亿美元)通过',5],
+ ['2008-12-16','央行/利率','美联储降息至零并启动 QE1',5],
+ ['2009-02-17','国会/法案','美国经济刺激法案(7870亿)签署',4],
+ ['2010-05-06','宏观','闪电崩盘(Flash Crash)',3],
+ ['2011-08-05','债务/信用','标普下调美国主权信用评级',5],
+ ['2011-09-21','央行/利率','美联储启动"扭曲操作"',4],
+ ['2012-07-26','央行/利率','欧央行"不惜一切代价"保卫欧元',4],
+ ['2012-09-13','央行/利率','美联储 QE3(无限量)',4],
+ ['2013-05-22','央行/利率','"缩减恐慌"(Taper Tantrum)',4],
+ ['2014-06-13','能源','油价开启暴跌(布伦特自115美元下挫)',4],
+ ['2015-06-12','宏观','中国股市见顶后股灾',4],
+ ['2015-12-16','央行/利率','美联储金融危机后首次加息',4],
+ ['2016-06-23','国会/法案','英国脱欧公投',5],
+ ['2016-11-08','宏观','特朗普当选美国总统，基建+减税预期',4],
+ ['2017-12-22','国会/法案','特朗普减税法案通过',4],
+ ['2018-03-22','战争/地缘','美国对中国加征关税，贸易战开启',5],
+ ['2018-12-19','央行/利率','美联储年内第四次加息引发抛售',4],
+ ['2019-08-05','战争/地缘','中美贸易战升级，人民币破7',4],
+ ['2020-01-23','疫情/灾害','武汉封城，新冠疫情全球蔓延',5],
+ ['2020-03-03','央行/利率','美联储紧急降息50bp',5],
+ ['2020-03-09','能源','OPEC+谈判破裂，油价暴跌',5],
+ ['2020-03-15','央行/利率','美联储降至零利率并重启无限QE',5],
+ ['2020-03-23','宏观','美股触底后 V 型反弹',4],
+ ['2020-03-27','国会/法案','CARES 法案(2.2万亿)签署',5],
+ ['2021-01-06','宏观','国会山事件 + 民主党"蓝潮"',3],
+ ['2021-03-11','国会/法案','美国救援计划(1.9万亿)签署',4],
+ ['2021-11-15','国会/法案','基建法案(1.2万亿)签署',3],
+ ['2022-02-24','战争/地缘','俄乌战争爆发，能源与粮食价格飙升',5],
+ ['2022-03-16','央行/利率','美联储开启激进加息周期',5],
+ ['2022-06-15','央行/利率','美联储加息75bp(1994年来最大)',4],
+ ['2022-08-09','国会/法案','芯片与科学法案签署',4],
+ ['2022-08-16','国会/法案','通胀削减法案签署',4],
+ ['2022-11-30','科技','ChatGPT 发布，AI 热潮开启',5],
+ ['2023-03-10','债务/信用','硅谷银行倒闭，区域银行危机',5],
+ ['2023-03-19','央行/利率','美联储联合央行救市(BTFP)',4],
+ ['2023-05-27','债务/信用','美国债务上限之争临近违约',4],
+ ['2023-09-13','科技','AI 资本开支周期加速(英伟达/OpenAI)',4],
+ ['2024-03-19','科技','英伟达 GTC：AI 算力军备竞赛',3],
+ ['2024-06-12','央行/利率','美联储暂停加息，通胀回落',4],
+ ['2024-09-18','央行/利率','美联储开启降息周期',5],
+ ['2024-11-05','宏观','美国大选，特朗普胜选',4],
+ ['2025-05-20','央行/利率','中国 LPR 下调(政策宽松)',3],
+ ['2025-11-19','科技','Anthropic(ANT) 纳斯达克上市，史上最大IPO',4]
+];
+
+
+/* ============ 历史相似性分析 ============ */
+function norm100(c){ var base=c[0]; if(!base) return c.slice(); return c.map(function(v){ return v/base*100; }); }
+function fullReturns(c){ var r=new Array(c.length); r[0]=null; for(var i=1;i<c.length;i++){ if(c[i]!=null&&c[i-1]!=null&&c[i-1]!==0) r[i]=(c[i]-c[i-1])/c[i-1]; else r[i]=null; } return r; }
+function dtw(a, b, band){
+  var n=a.length, m=b.length;
+  band = band || Math.max(8, Math.floor(Math.max(n,m)*0.12));
+  var INF=1e18, d=[];
+  for(var i=0;i<=n;i++){ d.push([]); for(var j=0;j<=m;j++) d[i].push(INF); }
+  d[0][0]=0;
+  for(var i=1;i<=n;i++){
+    var lo=Math.max(1,i-band), hi=Math.min(m,i+band);
+    for(var j=lo;j<=hi;j++){
+      var cost=Math.abs(a[i-1]-b[j-1]);
+      var prev=d[i-1][j]; if(d[i][j-1]<prev) prev=d[i][j-1]; if(d[i-1][j-1]<prev) prev=d[i-1][j-1];
+      d[i][j]=cost+prev;
+    }
+  }
+  return d[n][m];
+}
+function catColor(cat){
+  var m={'战争/地缘':'#f4556e','能源':'#f0a13a','科技':'#7ad0ff','债务/信用':'#ff7ad0','央行/利率':'#e6b85c','国会/法案':'#b06ef0','疫情/灾害':'#8bd450','宏观':'#9aa7ba'};
+  return m[cat]||'#9aa7ba';
+}
+function simInstruments(){
+  var list=[];
+  var sections=CATEGORIES.concat([STOCKS,BONDS,CREDIT]);
+  sections.forEach(function(sec){ if(!sec.items) return; sec.items.forEach(function(item){ if(item.kind==='em'||item.kind==='gate'||item.kind==='sina_us') list.push(item); }); });
+  return list;
+}
+function fetchLong(item){
+  if(item.kind==='em') return emFetch(item.secid,'day',20);
+  if(item.kind==='gate') return gateFetch(item.pair,'day');
+  if(item.kind==='sina_us') return fetchSinaUs(item.symbol,'day');
+  return Promise.reject(new Error('unsupported'));
+}
+function fedEvents(){
+  return fetchUSRate().then(function(list){
+    var s=list&&list[0], evts=[];
+    if(!s||!s.t) return evts;
+    for(var i=1;i<s.t.length;i++){
+      if(s.c[i]==null||s.c[i-1]==null) continue;
+      var diff=s.c[i]-s.c[i-1];
+      if(Math.abs(diff)<0.0001) continue;
+      var act=diff>0?'加息':'降息';
+      evts.push({ d:dash(s.t[i]), cat:'央行/利率', t:'美联储'+act+'至 '+s.c[i].toFixed(2)+'%', w:Math.abs(diff)>=0.5?4:3 });
+    }
+    return evts;
+  });
+}
+function eventsFor(t0,t1,fed){
+  var evts=[];
+  EVENTS.forEach(function(e){ var d=parseDate(e.d); if(d!=null&&d>=t0&&d<=t1) evts.push(e); });
+  (fed||[]).forEach(function(e){ var d=parseDate(e.d); if(d!=null&&d>=t0&&d<=t1) evts.push(e); });
+  evts.sort(function(a,b){ return b.w-a.w; });
+  return evts;
+}
+var simWindowLen=250;
+function buildSimControls(){
+  var sel=$('#simIndex'); if(!sel) return;
+  var list=simInstruments();
+  list.forEach(function(item){ var o=document.createElement('option'); o.value=item.id; o.textContent=item.name; sel.appendChild(o); });
+  var ws=$('#simWinSeg');
+  [60,120,250].forEach(function(w){
+    var b=document.createElement('button'); b.textContent=w+'天'; b.dataset.w=w;
+    if(w===simWindowLen) b.className='on';
+    b.onclick=function(){ simWindowLen=w; ws.querySelectorAll('button').forEach(function(x){ x.className=x.dataset.w==String(w)?'on':''; }); };
+    ws.appendChild(b);
+  });
+  $('#simFind').onclick=function(){
+    var item=list[0];
+    for(var i=0;i<list.length;i++){ if(list[i].id===sel.value){ item=list[i]; break; } }
+    findSimilar(item, simWindowLen);
+  };
+}
+async function findSimilar(item, windowLen){
+  var st=$('#simStatus'), stt=$('#simStatusText'), res=$('#simResults');
+  if(st) st.style.display='flex';
+  if(stt) stt.textContent='获取数据…';
+  if(res) res.innerHTML='';
+  var data;
+  try{ data=await fetchLong(item); }catch(e){ if(stt) stt.textContent='数据获取失败'; if(st) st.style.display='none'; return; }
+  var s=data.s[0], t=s.t, c=s.c, N=t.length;
+  if(N < windowLen*2+10){ if(st) st.style.display='none'; if(res) res.innerHTML='<div class="sim-hint">数据不足（需要至少 '+(windowLen*2+10)+' 个交易日）</div>'; return; }
+  if(stt) stt.textContent='计算中…';
+  await sleep(30);
+  var curC=c.slice(N-windowLen), curNorm=norm100(curC), curT=t.slice(N-windowLen);
+  var ret=fullReturns(c), curRet=[];
+  for(var i=N-windowLen+1;i<N;i++) curRet.push(ret[i]);
+  var cutoffT=now()-15*365*86400000;
+  var band=Math.max(8,Math.floor(windowLen*0.12));
+  var results=[];
+  for(var s0=0;s0<=N-2*windowLen;s0++){
+    if(t[s0]<cutoffT) continue;
+    var histC=c.slice(s0,s0+windowLen);
+    if(histC[0]==null||histC[0]===0) continue;
+    var histNorm=norm100(histC);
+    var d=dtw(curNorm,histNorm,band);
+    var histRet=[];
+    for(var j=s0+1;j<s0+windowLen;j++) histRet.push(ret[j]);
+    var corr=pearson(curRet,histRet); if(corr==null) corr=0;
+    results.push({ t0:t[s0], t1:t[s0+windowLen-1], histT:t.slice(s0,s0+windowLen), histNorm:histNorm, dtw:d, corr:corr });
+  }
+  if(st) st.style.display='none';
+  if(!results.length){ if(res) res.innerHTML='<div class="sim-hint">未找到相似时段</div>'; return; }
+  results=results.filter(function(r){ return r.corr>0.15; });
+  results.sort(function(a,b){ return b.corr-a.corr; });
+  results=results.slice(0,40).sort(function(a,b){ return a.dtw-b.dtw; });
+  var top=results.slice(0,5);
+  var fed=[]; try{ fed=await fedEvents(); }catch(e){}
+  renderSimilarResults(top, curT, curNorm, fed);
+}
+function drawOverlay(chart, curNorm, r){
+  var xs=[]; for(var i=0;i<curNorm.length;i++) xs.push(i);
+  var series=[
+    { name:'当前', type:'line', data:xs.map(function(i){return [i,curNorm[i]];}), showSymbol:false, smooth:false, lineStyle:{width:2,color:'#3d8bfd'} },
+    { name:'历史 '+dash(r.t0), type:'line', data:xs.map(function(i){return [i,r.histNorm[i]];}), showSymbol:false, smooth:false, lineStyle:{width:1.5,color:'#e6b85c'} }
+  ];
+  chart.setOption({
+    animation:false,
+    grid:{ left:6, right:10, top:26, bottom:6, containLabel:true },
+    tooltip:{ trigger:'axis', backgroundColor:'rgba(17,22,31,.95)', borderColor:'#33425c', textStyle:{color:'#e6edf6',fontSize:11},
+      formatter:function(ps){
+        var html='<div style="font-weight:600;margin-bottom:2px">窗口第 '+ps[0].value[0]+' 天</div>';
+        ps.forEach(function(p){ html+='<div><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+p.color+';margin-right:5px"></span><b>'+p.seriesName+'</b> <b>'+fmt(p.value[1],1)+'</b></div>'; });
+        return html;
+      }
+    },
+    legend:{ top:0, textStyle:{color:'#9aa7ba',fontSize:10}, itemWidth:12, itemHeight:8, icon:'roundRect' },
+    xAxis:{ type:'value', min:0, max:curNorm.length-1, axisLabel:{color:'#66748c',fontSize:10}, splitLine:{show:false} },
+    yAxis:{ type:'value', scale:true, axisLabel:{color:'#66748c',fontSize:10}, splitLine:{lineStyle:{color:'#1c2432'}} },
+    series:series
+  }, true);
+  chart.resize();
+}
+function renderSimilarResults(top, curT, curNorm, fed){
+  var res=$('#simResults'); if(!res) return;
+  res.innerHTML='';
+  if(!top.length){ res.innerHTML='<div class="sim-hint">未找到相似时段</div>'; return; }
+  top.forEach(function(r, idx){
+    var card=document.createElement('div'); card.className='sim-card';
+    card.innerHTML=
+      '<div class="sim-head">'+
+        '<span class="sim-title">#'+(idx+1)+' '+dash(r.t0)+' ~ '+dash(r.t1)+'</span>'+
+        '<span class="sim-score">相似度 r='+r.corr.toFixed(2)+'</span>'+
+        '<span class="sim-sub">形状距离 DTW='+Math.round(r.dtw)+'（越小越像）</span>'+
+      '</div>'+
+      '<div class="sim-chart"></div>'+
+      '<div class="sim-evt"></div>';
+    res.appendChild(card);
+    var el=card.querySelector('.sim-chart');
+    if(window.echarts){ el.innerHTML=''; drawOverlay(echarts.init(el), curNorm, r); }
+    var evtEl=card.querySelector('.sim-evt');
+    var evts=eventsFor(r.t0,r.t1,fed);
+    if(evts.length){
+      var html='<div class="sim-evt-title">当时发生的大事：</div>';
+      evts.slice(0,14).forEach(function(e){ html+='<span class="evt w'+e.w+'"><span class="c" style="color:'+catColor(e.cat)+'">'+e.cat+'</span><span>'+e.t+'</span><span class="d">'+e.d.slice(0,7)+'</span></span>'; });
+      evtEl.innerHTML=html;
+    } else {
+      evtEl.innerHTML='<div class="sim-evt-title">当时发生的大事：</div><span class="sim-hint">（事件库中无该时段记录）</span>';
+    }
+  });
+}
+function showTab(name){
+  var isSim=(name==='similar');
+  var main=$('#sections'), debt=$('#debtwall'), sim=$('#viewSimilar'), toc=$('#toc'), cmp=$('#comparePanel');
+  if(main) main.style.display=isSim?'none':'';
+  if(debt) debt.style.display=isSim?'none':'';
+  if(sim) sim.style.display=isSim?'block':'none';
+  if(toc) toc.style.display=isSim?'none':'';
+  if(cmp) cmp.style.display=isSim?'none':'';
+  var foot=document.querySelector('footer'); if(foot) foot.style.display=isSim?'none':'';
+  var tm=$('#tabMain'), ts=$('#tabSimilar');
+  if(tm) tm.className='tab'+(isSim?'':' on');
+  if(ts) ts.className='tab'+(isSim?' on':'');
+}
+
 function init(){
   buildControls();
   buildSections();
   buildToc();
+  buildSimControls();
+  $('#tabMain').onclick=function(){ showTab('main'); };
+  $('#tabSimilar').onclick=function(){ showTab('similar'); };
   loadDebt();
   renderDebt();
   $('#dwAdd').onclick = function(){ editingIdx=-1; $('#dwForm').reset(); $('#dwForm').classList.add('show'); $('#dwName').focus(); };
