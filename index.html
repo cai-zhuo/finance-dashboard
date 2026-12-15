@@ -562,25 +562,46 @@ function tenYearsAgo(){ var d=new Date(); d.setFullYear(d.getFullYear()-10); ret
 function begEnd(){ return { beg: ymd(tenYearsAgo().getTime()), end: ymd(now()) }; }
 function lmtFor(gran){ return gran==='day'?3200:(gran==='week'?1200:240); }
 
-function emFetch(secid, gran, years){
-  years = years || 10;
-  var beg = ymd(new Date(now() - years*365*86400000));
-  var end = ymd(now());
-  var lmt = gran==='day' ? Math.ceil(years*262)+50 : (gran==='week' ? Math.ceil(years*54)+20 : Math.ceil(years*13)+20);
+function fetchKlines(secid, gran, beg, end, lmt){
   var url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+encodeURIComponent(secid)+
     '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56'+
     '&klt='+emKlt(gran)+'&fqt=1&beg='+beg+'&end='+end+'&lmt='+lmt;
   return fetchJson(url).then(function(j){
     var k = j && j.data && j.data.klines;
-    if(!k || !k.length) throw new Error('empty em '+secid);
     var t=[], c=[];
-    for(var i=0;i<k.length;i++){
+    if(k) for(var i=0;i<k.length;i++){
       var p = k[i].split(',');
       var ts = parseDate(p[0]); if(!ts) continue;
       var close = parseFloat(p[2]); if(isNaN(close)) continue;
       t.push(ts); c.push(close);
     }
-    return { s:[{ n:'', t:t, c:c }] };
+    return { t:t, c:c };
+  });
+}
+function emFetch(secid, gran, years){
+  years = years || 10;
+  function lmtFor(y){ return gran==='day' ? Math.ceil(y*262)+50 : (gran==='week' ? Math.ceil(y*54)+20 : Math.ceil(y*13)+20); }
+  if(years <= 10){
+    return fetchKlines(secid, gran, ymd(new Date(now()-years*365*86400000)), ymd(now()), lmtFor(years)).then(function(d){
+      if(!d.t.length) throw new Error('empty em '+secid);
+      return { s:[{ n:'', t:d.t, c:d.c }] };
+    });
+  }
+  var CH=10, chunks=[], bms=now()-years*365*86400000;
+  while(bms < now()){
+    var ems = Math.min(bms + CH*365*86400000, now());
+    chunks.push({ beg: ymd(bms), end: ymd(ems) });
+    bms = ems + 86400000;
+  }
+  var jobs = chunks.map(function(ch){ return fetchKlines(secid, gran, ch.beg, ch.end, lmtFor(CH)); });
+  return Promise.all(jobs).then(function(parts){
+    var map={}, t=[], c=[];
+    parts.forEach(function(p){ for(var i=0;i<p.t.length;i++){ var k=p.t[i]; if(map[k]) continue; map[k]=1; t.push(k); c.push(p.c[i]); } });
+    if(!t.length) throw new Error('empty em '+secid);
+    var idx = t.map(function(_,i){return i;}).sort(function(a,b){ return t[a]-t[b]; });
+    var T=[], C=[];
+    idx.forEach(function(i){ T.push(t[i]); C.push(c[i]); });
+    return { s:[{ n:'', t:T, c:C }] };
   });
 }
 function tcFetch(code, gran){
