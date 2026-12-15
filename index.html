@@ -209,6 +209,8 @@ body.has-compare{ padding-bottom:300px }
       <select id="simIndex"></select>
       <span class="lbl">窗口</span>
       <div class="seg" id="simWinSeg"></div>
+      <span class="lbl">历史范围</span>
+      <div class="seg" id="simYearsSeg"></div>
       <button class="btn primary" id="simFind">查找相似时段</button>
       <span class="status" id="simStatus" style="display:none"><span class="dot busy"></span><span id="simStatusText">计算中…</span></span>
     </div>
@@ -1657,6 +1659,7 @@ var EVENTS = [
 /* ============ 历史相似性分析 ============ */
 function norm100(c){ var base=c[0]; if(!base) return c.slice(); return c.map(function(v){ return v/base*100; }); }
 function fullReturns(c){ var r=new Array(c.length); r[0]=null; for(var i=1;i<c.length;i++){ if(c[i]!=null&&c[i-1]!=null&&c[i-1]!==0) r[i]=(c[i]-c[i-1])/c[i-1]; else r[i]=null; } return r; }
+function downsample(arr, target){ target=target||64; if(arr.length<=target) return arr.slice(); var out=[]; for(var i=0;i<target;i++){ out.push(arr[Math.round(i*(arr.length-1)/(target-1))]); } return out; }
 function dtw(a, b, band){
   var n=a.length, m=b.length;
   band = band || Math.max(8, Math.floor(Math.max(n,m)*0.12));
@@ -1684,7 +1687,7 @@ function simInstruments(){
   return list;
 }
 function fetchLong(item){
-  if(item.kind==='em') return emFetch(item.secid,'day',20);
+  if(item.kind==='em') return emFetch(item.secid,'day',25);
   if(item.kind==='gate') return gateFetch(item.pair,'day');
   if(item.kind==='sina_us') return fetchSinaUs(item.symbol,'day');
   return Promise.reject(new Error('unsupported'));
@@ -1711,6 +1714,7 @@ function eventsFor(t0,t1,fed){
   return evts;
 }
 var simWindowLen=250;
+var simYears=15;
 function buildSimControls(){
   var sel=$('#simIndex'); if(!sel) return;
   var list=simInstruments();
@@ -1721,6 +1725,13 @@ function buildSimControls(){
     if(w===simWindowLen) b.className='on';
     b.onclick=function(){ simWindowLen=w; ws.querySelectorAll('button').forEach(function(x){ x.className=x.dataset.w==String(w)?'on':''; }); };
     ws.appendChild(b);
+  });
+  var ys=$('#simYearsSeg');
+  [5,10,15,20].forEach(function(y){
+    var b=document.createElement('button'); b.textContent=y+'年'; b.dataset.y=y;
+    if(y===simYears) b.className='on';
+    b.onclick=function(){ simYears=y; ys.querySelectorAll('button').forEach(function(x){ x.className=x.dataset.y==String(y)?'on':''; }); };
+    ys.appendChild(b);
   });
   $('#simFind').onclick=function(){
     var item=list[0];
@@ -1740,17 +1751,17 @@ async function findSimilar(item, windowLen){
   if(stt) stt.textContent='计算中…';
   await sleep(30);
   var curC=c.slice(N-windowLen), curNorm=norm100(curC), curT=t.slice(N-windowLen);
+  var curNorm64=downsample(curNorm,64);
   var ret=fullReturns(c), curRet=[];
   for(var i=N-windowLen+1;i<N;i++) curRet.push(ret[i]);
-  var cutoffT=now()-15*365*86400000;
-  var band=Math.max(8,Math.floor(windowLen*0.12));
+  var cutoffT=now()-simYears*365*86400000;
   var results=[];
   for(var s0=0;s0<=N-2*windowLen;s0++){
     if(t[s0]<cutoffT) continue;
     var histC=c.slice(s0,s0+windowLen);
     if(histC[0]==null||histC[0]===0) continue;
     var histNorm=norm100(histC);
-    var d=dtw(curNorm,histNorm,band);
+    var d=dtw(curNorm64, downsample(histNorm,64));
     var histRet=[];
     for(var j=s0+1;j<s0+windowLen;j++) histRet.push(ret[j]);
     var corr=pearson(curRet,histRet); if(corr==null) corr=0;
