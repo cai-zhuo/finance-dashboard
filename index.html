@@ -1802,11 +1802,20 @@ async function findSimilar(item, windowLen){
   var fed=[]; try{ fed=await fedEvents(); }catch(e){}
   renderSimilarResults(top, curT, curNorm, fed);
 }
-function drawOverlay(chart, curT, curNorm, r){
+function drawOverlay(chart, curT, curNorm, r, evts){
   var xs=[]; for(var i=0;i<curNorm.length;i++) xs.push(i);
+  var marks=[];
+  (evts||[]).forEach(function(e){
+    var ems=parseDate(e.d); if(ems==null) return;
+    var idx=-1;
+    for(var k=0;k<r.histT.length;k++){ if(r.histT[k]>=ems){ idx=k; break; } }
+    if(idx<0 || idx>=r.histNorm.length) return;
+    marks.push({ coord:[idx, r.histNorm[idx]], evt:e.t, cat:e.cat, symbol:'circle', symbolSize:9, itemStyle:{ color:catColor(e.cat), borderColor:'#0b0e14', borderWidth:1 }, label:{ show:false } });
+  });
   var series=[
     { name:'当前', type:'line', data:xs.map(function(i){return [i,curNorm[i]];}), showSymbol:false, smooth:false, lineStyle:{width:2,color:'#3d8bfd'} },
-    { name:'历史 '+dash(r.t0), type:'line', data:xs.map(function(i){return [i,r.histNorm[i]];}), showSymbol:false, smooth:false, lineStyle:{width:1.5,color:'#e6b85c'} }
+    { name:'历史 '+dash(r.t0), type:'line', data:xs.map(function(i){return [i,r.histNorm[i]];}), showSymbol:false, smooth:false, lineStyle:{width:1.5,color:'#e6b85c'},
+      markPoint:{ symbol:'circle', symbolSize:9, data:marks, tooltip:{ formatter:function(p){ var d=p.data; return d ? ('<b style="color:'+catColor(d.cat)+'">'+d.cat+'</b> · '+d.evt) : ''; } } } }
   ];
   chart.setOption({
     animation:false,
@@ -1845,9 +1854,9 @@ function renderSimilarResults(top, curT, curNorm, fed){
       '<div class="sim-evt"></div>';
     res.appendChild(card);
     var el=card.querySelector('.sim-chart');
-    if(window.echarts){ el.innerHTML=''; drawOverlay(echarts.init(el), curT, curNorm, r); }
-    var evtEl=card.querySelector('.sim-evt');
     var evts=eventsFor(r.t0,r.t1,fed);
+    if(window.echarts){ el.innerHTML=''; drawOverlay(echarts.init(el), curT, curNorm, r, evts); }
+    var evtEl=card.querySelector('.sim-evt');
     if(evts.length){
       var html='<div class="sim-evt-title">当时发生的大事：</div>';
       evts.slice(0,14).forEach(function(e){ html+='<span class="evt w'+e.w+'"><span class="c" style="color:'+catColor(e.cat)+'">'+e.cat+'</span><span>'+e.t+'</span><span class="d">'+e.d.slice(0,7)+'</span></span>'; });
