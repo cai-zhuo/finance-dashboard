@@ -147,6 +147,9 @@ footer b{color:var(--txt2)}
 .cmp-btn:hover{ border-color:var(--accent); color:#fff }
 .zoom-btn{ background:none; border:1px solid var(--line); color:var(--txt2); border-radius:6px; padding:0 7px; font-size:11px; cursor:pointer; line-height:1.5; margin-right:6px; font-family:inherit }
 .zoom-btn:hover{ color:#fff; border-color:var(--accent) }
+.drag-handle{ cursor:grab; color:var(--txt3); font-size:13px; user-select:none; flex:none; line-height:1.1; padding:1px 3px 0 0 }
+.drag-handle:hover{ color:var(--txt2) }
+.drag-handle:active{ cursor:grabbing }
 #comparePanel{ position:fixed; left:0; right:0; bottom:0; z-index:60; background:rgba(15,19,27,.97); border-top:1px solid var(--line); backdrop-filter:blur(8px) }
 #comparePanel.dragover{ border-top:2px solid var(--accent) }
 #comparePanel .cp-bar{ display:flex; align-items:center; gap:12px; padding:7px 18px; font-size:13px }
@@ -1062,6 +1065,7 @@ function buildCard(item, wide){
   card.id = 'card-'+item.id;
   card.innerHTML =
     '<div class="cd-hd">'+
+      (wide?'':'<span class="drag-handle" title="拖动到对比区">⠿</span>')+
       '<div><div class="cd-name">'+item.name+'</div><div class="cd-src" data-role="src">—</div></div>'+
       '<div class="cd-quote"><div class="cd-val" data-role="val">—</div><div class="cd-chg" data-role="chg">—</div><div class="cd-unit">'+item.unit+'</div></div>'+
     '</div>'+
@@ -1071,8 +1075,11 @@ function buildCard(item, wide){
   var _zb = card.querySelector('[data-zoom]');
   if(_zb) _zb.onclick = function(){ resetZoom(item.id); };
   if(!wide){
-    card.setAttribute('draggable','true');
-    card.addEventListener('dragstart', function(e){ e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed='copy'; });
+    var _dh = card.querySelector('.drag-handle');
+    if(_dh){
+      _dh.setAttribute('draggable','true');
+      _dh.addEventListener('dragstart', function(e){ e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed='copy'; });
+    }
     var cb = card.querySelector('[data-cmp]');
     if(cb) cb.onclick = function(){ addToCompare(item.id); };
   }
@@ -1174,7 +1181,6 @@ function drawChart(chart, item, data){
     yAxis:{ type:'value', scale:true, axisLabel:{ color:'#66748c', fontSize:10, formatter: fmtAxis }, splitLine:{ lineStyle:{ color:'#1c2432' } } },
     series: series,
     dataZoom: [
-      { type:'inside', xAxisIndex:0, filterMode:'filter', zoomOnMouseWheel:true, moveOnMouseMove:true },
       { type:'slider', xAxisIndex:0, height:14, bottom:2, borderColor:'#232c3c', backgroundColor:'rgba(17,22,31,.5)', fillerColor:'rgba(61,139,253,.18)', handleStyle:{ color:'#3d8bfd' }, moveHandleSize:6, dataBackground:{ lineStyle:{ color:'#33425c' }, areaStyle:{ color:'rgba(61,139,253,.06)' } }, selectedDataBackground:{ lineStyle:{ color:'#3d8bfd' }, areaStyle:{ color:'rgba(61,139,253,.15)' } }, textStyle:{ color:'#66748c', fontSize:9 } }
     ]
   };
