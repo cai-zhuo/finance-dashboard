@@ -498,10 +498,11 @@ var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯
 ]};
 
 /* 债券：多序列卡片 */
-var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'收益率 YTM % + 政策利率 %', note:'国债收益率(约1~5%) + 官方政策利率(中国LPR约3%、美国联邦基金、日本政策利率)；虚线=政策利率，实线=收益率', tip:'「国债收益率」=到期收益率(YTM)，由市场价格反推，中国2/5/10/30年约1%~2%。「官方政策利率」=央行设定的基准/政策利率：中国用LPR(贷款市场报价利率，1年约3%、5年约3.5%，属贷款利率口径，高于国债收益率属正常)；美国用联邦基金利率；日本用央行政策利率。虚线阶梯=政策利率，实线=国债收益率。', items:[
-  { id:'b_cn', name:'中国国债收益率与利率', kind:'treasury_cn', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
-  { id:'b_us', name:'美国国债收益率与利率', kind:'treasury_us', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
-  { id:'b_jp', name:'日本国债收益率与利率', kind:'treasury_jp', unit:'%', prec:3, tenors:['2年','5年','10年','20年'] },
+var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'收益率 YTM % / 政策利率 %', note:'国债收益率与官方政策利率已分成两张图；虚线阶梯=政策利率，实线=收益率', tip:'「国债收益率」=到期收益率(YTM)，由市场价格反推，中国2/5/10/30年约1%~2%。「官方政策利率」=央行设定的基准/政策利率：中国用LPR(贷款市场报价利率，1年约3%、5年约3.5%，属贷款利率口径，高于国债收益率属正常)；美国用联邦基金利率；日本用央行政策利率。', items:[
+  { id:'b_cn', name:'中国国债收益率 (2/5/10/30年)', kind:'treasury_cn', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
+  { id:'b_us', name:'美国国债收益率 (2/5/10/30年)', kind:'treasury_us', unit:'%', prec:3, tenors:['2年','5年','10年','30年'] },
+  { id:'b_jp', name:'日本国债收益率 (2/5/10/20年)', kind:'treasury_jp', unit:'%', prec:3, tenors:['2年','5年','10年','20年'] },
+  { id:'b_policy', name:'官方政策利率 (LPR/联邦基金/日本)', kind:'policy_rates', unit:'%', prec:2 },
   { id:'b_cn_t', name:'中国10年期国债期货(主力)', kind:'em', secid:'220.Tm', unit:'元', prec:3 },
   { id:'b_spread', name:'中美10年期国债利差(美-中)', kind:'treasury_spread', unit:'百分点', prec:3 }
 ]};
@@ -922,20 +923,14 @@ function fetchSingle(item, gran){
 /* 获取某工具完整序列（多序列/单序列统一返回 {s:[{n,t,c}], src, ts}） */
 function fetchInstrument(item, gran){
   if(item.kind){
-    if(item.kind === 'treasury_cn') return Promise.all([fetchTreasury(), fetchLPR()]).then(function(r){
-      var d=r[0], lpr=r[1];
-      var y = item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.cn[k], gran); return { n:k, t:rs.t, c:rs.c }; });
-      return { s:y.concat(lpr), src:'东财·国债收益率 + LPR' };
+    if(item.kind === 'treasury_cn') return fetchTreasury().then(function(d){
+      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.cn[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
     });
-    if(item.kind === 'treasury_us') return Promise.all([fetchTreasury(), fetchUSRate()]).then(function(r){
-      var d=r[0], rate=r[1];
-      var y = item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.us[k], gran); return { n:k, t:rs.t, c:rs.c }; });
-      return { s:y.concat(rate), src:'东财·国债收益率 + 联邦基金利率' };
+    if(item.kind === 'treasury_us') return fetchTreasury().then(function(d){
+      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.us[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
     });
-    if(item.kind === 'treasury_jp') return Promise.all([fetchJpYields(), fetchJPRate()]).then(function(r){
-      var d=r[0], rate=r[1];
-      var y = item.tenors.map(function(k){ var o=d[k]; var rs=resampleDaily(o.t, o.c, gran); return { n:k, t:rs.t, c:rs.c }; });
-      return { s:y.concat(rate), src:'新浪·日债 + 东财·日本政策利率' };
+    if(item.kind === 'treasury_jp') return fetchJpYields().then(function(d){
+      return { s:item.tenors.map(function(k){ var o=d[k]; var rs=resampleDaily(o.t, o.c, gran); return { n:k, t:rs.t, c:rs.c }; }), src:'新浪·全球国债' };
     });
     if(item.kind === 'treasury_spread') return fetchTreasury().then(function(d){
       var cn10 = d.cn['10年'], us10 = d.us['10年'];
@@ -944,6 +939,12 @@ function fetchInstrument(item, gran){
       var rs = resampleDaily(t, c, gran);
       return { s:[{ n:'美10Y - 中10Y', t:rs.t, c:rs.c }], src:'东财·中美国债收益率(计算)' };
     });
+    if(item.kind === 'policy_rates'){
+      return Promise.all([fetchLPR(), fetchUSRate(), fetchJPRate()]).then(function(r){
+        var list = [].concat(r[0], r[1], r[2]);
+        return { s: list, src:'东财·官方政策利率' };
+      });
+    }
     if(item.kind === 'house_cn'){
       return fetchHouse().then(function(d){
         var tiers = [ {o:d.t1,n:'一线'}, {o:d.t2,n:'二线'}, {o:d.t3,n:'三线'} ];
