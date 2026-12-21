@@ -433,7 +433,7 @@ var CATEGORIES = [
     { id:'idx_us', name:'美国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'100.SPX',n:'标普500'}, {code:'100.NDX',n:'纳斯达克100'}, {code:'105.SOXX',n:'SOXX'} ] },
     { id:'idx_cn', name:'中国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
-      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'} ] }
+      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'}, {code:'124.HSTECH',n:'恒生科技'} ] }
   ], items:[
     { id:'i_spx', name:'标普500', kind:'em', secid:'100.SPX', unit:'点', prec:2 },
     { id:'i_nasdaq', name:'纳斯达克100', kind:'em', secid:'100.NDX', unit:'点', prec:2 },
@@ -444,6 +444,7 @@ var CATEGORIES = [
     { id:'i_star50', name:'科创50', kind:'em', secid:'1.000688', unit:'点', prec:2 },
     { id:'i_chinext', name:'创业板指', kind:'em', secid:'0.399006', unit:'点', prec:2 },
     { id:'i_semi', name:'国内半导体 (512480)', kind:'em', secid:'1.512480', unit:'元', prec:3 },
+    { id:'i_hstech', name:'恒生科技指数', kind:'em', secid:'124.HSTECH', unit:'点', prec:2 },
     { id:'i_kospi', name:'韩国KOSPI', kind:'em', secid:'100.KS11', unit:'点', prec:2 }
   ]},
   { id:'crypto', title:'虚拟货币', tag:'BTC / ETH', note:'上：归一化 · 下：实际价格 (Gate.io USDT)' , summary:[
