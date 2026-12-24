@@ -199,10 +199,6 @@ body.has-compare{ padding-bottom:300px }
       <div class="seg" id="rangeSeg"></div>
       <span class="lbl" style="margin-left:8px">颗粒度</span>
       <div class="seg" id="granSeg"></div>
-      <button class="btn" id="navPrev" title="往前追溯一段时间">◀</button>
-      <button class="btn" id="navNext" title="往后回到最近">▶</button>
-      <button class="btn" id="navLatest" title="回到最新">最新</button>
-      <span class="status" id="navRange" style="padding:6px 10px;color:var(--txt2)">—</span>
       <button class="btn primary" id="refreshBtn">立即刷新</button>
       <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">就绪</span></div>
     </div>
@@ -411,32 +407,14 @@ function cacheAllKeys(){
 }
 
 /* ============ 全局状态 ============ */
-var state = { range:'6M', gran:'day', offset:0 };
+var state = { range:'6M', gran:'day' };
 var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y':3650 };
 var GRANS = { 'day':'日线', 'week':'周线', 'month':'月线' };
-function rangeEndMs(){ return now() - (state.offset||0)*86400000; }
-function rangeStartMs(){ return rangeEndMs() - RANGES[state.range]*86400000; }
+function rangeStartMs(){ return now() - RANGES[state.range]*86400000; }
 function cacheGran(item){
   var k = item.kind;
   if(k==='static_us' || k==='house_cn' || k==='pmi_cn' || k==='macro_cn' || k==='macro_us' || k==='macro_jp' || k==='policy_rates') return 'month';
   return 'day';
-}
-function navOffset(days){
-  state.offset = Math.max(0, (state.offset||0) + days);
-  var maxOff = Math.floor(3650 - RANGES[state.range]);
-  if(state.offset > maxOff) state.offset = maxOff;
-  applyRange();
-  updateNavDisplay();
-}
-function updateNavDisplay(){
-  var el = $('#navRange');
-  if(el){
-    var p = function(n){ return (n<10?'0':'')+n; };
-    var fs = function(ms){ var d=new Date(ms); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); };
-    el.textContent = fs(rangeStartMs()) + ' ~ ' + fs(rangeEndMs());
-  }
-  var nl = $('#navLatest');
-  if(nl) nl.classList.toggle('on', (state.offset||0) <= 0);
 }
 var cards = {};  // id -> card object
 var sessionCache = {}; // 会话级共享源缓存（国债/房价等去重）
@@ -1172,7 +1150,7 @@ function renderCard(item, data){
   if(compareItems.indexOf(item.id) >= 0) renderCompare();
 }
 function drawChart(chart, item, data){
-  var cutoff = rangeStartMs(), _end = rangeEndMs();
+  var cutoff = rangeStartMs();
   var series = [];
   var legend = data.s.length>1;
   var isDaily = cacheGran(item)==='day';
@@ -1182,11 +1160,14 @@ function drawChart(chart, item, data){
     var t=[], c=[];
     for(var i=0;i<st.length;i++){
       if(sc[i]==null) continue;
-      if(st[i] < cutoff || st[i] > _end) continue;
       t.push(st[i]); c.push(sc[i]);
     }
     if(!t.length) return;
-    if(item.normalize && c[0]){ var _base=c[0]; for(var _k=0;_k<c.length;_k++) c[_k]=c[_k]/_base*100; }
+    if(item.normalize){
+      var _base = null;
+      for(var _i=0;_i<t.length;_i++){ if(t[_i] >= cutoff){ _base = c[_i]; break; } }
+      if(_base){ for(var _k=0;_k<c.length;_k++) c[_k]=c[_k]/_base*100; }
+    }
     series.push({
       name:s.n, type:'line', data:t.map(function(ts,i){return [ts,c[i]];}),
       showSymbol:false, smooth:false, connectNulls: s.step?false:true,
@@ -1212,7 +1193,7 @@ function drawChart(chart, item, data){
     yAxis:{ type:'value', scale:true, axisLabel:{ color:'#66748c', fontSize:10, formatter: fmtAxis }, splitLine:{ lineStyle:{ color:'#1c2432' } } },
     series: series,
     dataZoom: [
-      { type:'slider', xAxisIndex:0, height:14, bottom:2, borderColor:'#232c3c', backgroundColor:'rgba(17,22,31,.5)', fillerColor:'rgba(61,139,253,.18)', handleStyle:{ color:'#3d8bfd' }, moveHandleSize:6, dataBackground:{ lineStyle:{ color:'#33425c' }, areaStyle:{ color:'rgba(61,139,253,.06)' } }, selectedDataBackground:{ lineStyle:{ color:'#3d8bfd' }, areaStyle:{ color:'rgba(61,139,253,.15)' } }, textStyle:{ color:'#66748c', fontSize:9 } }
+      { type:'slider', xAxisIndex:0, height:14, bottom:2, startValue: cutoff, borderColor:'#232c3c', backgroundColor:'rgba(17,22,31,.5)', fillerColor:'rgba(61,139,253,.18)', handleStyle:{ color:'#3d8bfd' }, moveHandleSize:6, dataBackground:{ lineStyle:{ color:'#33425c' }, areaStyle:{ color:'rgba(61,139,253,.06)' } }, selectedDataBackground:{ lineStyle:{ color:'#3d8bfd' }, areaStyle:{ color:'rgba(61,139,253,.15)' } }, textStyle:{ color:'#66748c', fontSize:9 } }
     ]
   };
   chart.setOption(opt, true);
@@ -1321,7 +1302,7 @@ function buildControls(){
     b.textContent = k;
     b.dataset.r = k;
     if(k===state.range) b.className='on';
-    b.onclick = function(){ state.range=k; state.offset=0; document.querySelectorAll('#rangeSeg button').forEach(function(x){x.className=x.dataset.r===k?'on':'';}); applyRange(); updateNavDisplay(); };
+    b.onclick = function(){ state.range=k; document.querySelectorAll('#rangeSeg button').forEach(function(x){x.className=x.dataset.r===k?'on':'';}); applyRange(); };
     rs.appendChild(b);
   });
   var gs = $('#granSeg');
@@ -1334,10 +1315,6 @@ function buildControls(){
     gs.appendChild(b);
   });
   $('#refreshBtn').onclick = refreshAll;
-  $('#navPrev').onclick = function(){ navOffset(RANGES[state.range]); };
-  $('#navNext').onclick = function(){ navOffset(-RANGES[state.range]); };
-  $('#navLatest').onclick = function(){ state.offset=0; applyRange(); updateNavDisplay(); };
-  updateNavDisplay();
 }
 function applyRange(){
   var tasks = collectTasks();
@@ -1469,7 +1446,7 @@ function renderCompare(){
     chipsEl.innerHTML = '<span style="color:var(--txt3);font-size:12px">暂无对比项：拖动下方任意图表到这里，或点卡片上的「＋对比」</span>';
     return;
   }
-  var cutoff = rangeStartMs(), _end = rangeEndMs();
+  var cutoff = now() - RANGES[state.range]*86400000;
   var series = [];
   compareItems.forEach(function(id){
     var card = cards[id];
@@ -1480,7 +1457,7 @@ function renderCompare(){
       var st = s.t, sc = s.c;
       if(cacheGran(card.item)==='day'){ var _rs = resampleDaily(st, sc, state.gran); st = _rs.t; sc = _rs.c; }
       var t=[], c=[];
-      for(var i=0;i<st.length;i++){ if(sc[i]==null) continue; if(st[i] < cutoff || st[i] > _end) continue; t.push(st[i]); c.push(sc[i]); }
+      for(var i=0;i<st.length;i++){ if(sc[i]==null) continue; if(st[i] < cutoff) continue; t.push(st[i]); c.push(sc[i]); }
       if(!t.length) return;
       if(compareMode === 'norm'){
         var base = c[0];
@@ -1544,7 +1521,7 @@ function computeReturns(t, c){
   return out;
 }
 function corrMatrix(){
-  var cutoff = rangeStartMs(), _end = rangeEndMs();
+  var cutoff = now() - RANGES[state.range]*86400000;
   var list = [];
   compareItems.forEach(function(id){
     var card = cards[id];
@@ -1555,7 +1532,7 @@ function corrMatrix(){
       var st = s.t, sc = s.c;
       if(cacheGran(card.item)==='day'){ var _rs = resampleDaily(st, sc, state.gran); st = _rs.t; sc = _rs.c; }
       var t=[], c=[];
-      for(var i=0;i<st.length;i++){ if(sc[i]==null) continue; if(st[i] < cutoff || st[i] > _end) continue; t.push(st[i]); c.push(sc[i]); }
+      for(var i=0;i<st.length;i++){ if(sc[i]==null) continue; if(st[i] < cutoff) continue; t.push(st[i]); c.push(sc[i]); }
       if(t.length < 4) return;
       var label = multi ? (card.item.name + (s.n ? ' · '+s.n : '')) : card.item.name;
       list.push({ name: label, ret: computeReturns(t, c) });
