@@ -416,6 +416,11 @@ var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y'
 var GRANS = { 'day':'日线', 'week':'周线', 'month':'月线' };
 function rangeEndMs(){ return now() - (state.offset||0)*86400000; }
 function rangeStartMs(){ return rangeEndMs() - RANGES[state.range]*86400000; }
+function cacheGran(item){
+  var k = item.kind;
+  if(k==='static_us' || k==='house_cn' || k==='pmi_cn' || k==='macro_cn' || k==='macro_us' || k==='macro_jp' || k==='policy_rates') return 'month';
+  return 'day';
+}
 function navOffset(days){
   state.offset = Math.max(0, (state.offset||0) + days);
   var maxOff = Math.floor(3650 - RANGES[state.range]);
@@ -595,7 +600,7 @@ function lmtFor(gran){ return gran==='day'?3200:(gran==='week'?1200:240); }
 function fetchKlines(secid, gran, beg, end, lmt){
   var url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+encodeURIComponent(secid)+
     '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56'+
-    '&klt='+emKlt(gran)+'&fqt=1&beg='+beg+'&end='+end+'&lmt='+lmt;
+    '&klt=101&fqt=1&beg='+beg+'&end='+end+'&lmt='+lmt;
   return fetchJson(url).then(function(j){
     var k = j && j.data && j.data.klines;
     var t=[], c=[];
@@ -635,12 +640,12 @@ function emFetch(secid, gran, years){
   });
 }
 function tcFetch(code, gran){
-  var url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+encodeURIComponent(code)+','+tcPeriod(gran)+','+dash(tenYearsAgo().getTime())+','+dash(now())+',,qfq';
+  var url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+encodeURIComponent(code)+','+'day'+','+dash(tenYearsAgo().getTime())+','+dash(now())+',,qfq';
   return fetchText(url).then(function(txt){
     var j = JSON.parse(txt);
     var node = j && j.data && j.data[code];
     if(!node) throw new Error('empty tc '+code);
-    var arr = node[tcPeriod(gran)] || node['qfq'+tcPeriod(gran)] || node['day'] || node['week'] || node['month'];
+    var arr = node['day'] || node['qfq'+'day'] || node['day'] || node['week'] || node['month'];
     if(!arr || !arr.length) throw new Error('empty tc arr '+code);
     var t=[], c=[];
     for(var i=0;i<arr.length;i++){
@@ -653,8 +658,8 @@ function tcFetch(code, gran){
   });
 }
 async function gateFetch(pair, gran){
-  var interval = gateInterval(gran);
-  var wantBars = gran==='day'?3650:(gran==='week'?520:120);
+  var interval = '1d';
+  var wantBars = 3650;
   var all = [];
   var before = '';
   while(all.length < wantBars){
@@ -701,8 +706,7 @@ function fetchSinaUs(symbol, gran){
   return sinaUsDaily(symbol).then(function(rows){
     var t=[], c=[];
     rows.forEach(function(r){ var ts=parseDate(r.d); var v=parseFloat(r.c); if(ts && !isNaN(v)){ t.push(ts); c.push(v); } });
-    var rs = resampleDaily(t, c, gran);
-    return { s:[{ n:'', t:rs.t, c:rs.c }] };
+    return { s:[{ n:'', t:t, c:c }] };
   });
 }
 
@@ -947,20 +951,19 @@ function fetchSingle(item, gran){
 function fetchInstrument(item, gran){
   if(item.kind){
     if(item.kind === 'treasury_cn') return fetchTreasury().then(function(d){
-      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.cn[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
+      return { s:item.tenors.map(function(k){ return { n:k, t:d.dates, c:d.cn[k] }; }), src:'东财·中美国债收益率' };
     });
     if(item.kind === 'treasury_us') return fetchTreasury().then(function(d){
-      return { s:item.tenors.map(function(k){ var rs=resampleDaily(d.dates, d.us[k], gran); return { n:k, t:rs.t, c:rs.c }; }), src:'东财·中美国债收益率' };
+      return { s:item.tenors.map(function(k){ return { n:k, t:d.dates, c:d.us[k] }; }), src:'东财·中美国债收益率' };
     });
     if(item.kind === 'treasury_jp') return fetchJpYields().then(function(d){
-      return { s:item.tenors.map(function(k){ var o=d[k]; var rs=resampleDaily(o.t, o.c, gran); return { n:k, t:rs.t, c:rs.c }; }), src:'新浪·全球国债' };
+      return { s:item.tenors.map(function(k){ var o=d[k]; return { n:k, t:o.t, c:o.c }; }), src:'新浪·全球国债' };
     });
     if(item.kind === 'treasury_spread') return fetchTreasury().then(function(d){
       var cn10 = d.cn['10年'], us10 = d.us['10年'];
       var t=[], c=[];
       for(var i=0;i<d.dates.length;i++){ if(cn10[i]==null||us10[i]==null) continue; t.push(d.dates[i]); c.push(us10[i]-cn10[i]); }
-      var rs = resampleDaily(t, c, gran);
-      return { s:[{ n:'美10Y - 中10Y', t:rs.t, c:rs.c }], src:'东财·中美国债收益率(计算)' };
+      return { s:[{ n:'美10Y - 中10Y', t:t, c:c }], src:'东财·中美国债收益率(计算)' };
     });
     if(item.kind === 'policy_rates'){
       return Promise.all([fetchLPR(), fetchUSRate(), fetchJPRate()]).then(function(r){
@@ -1005,7 +1008,7 @@ function fetchInstrument(item, gran){
     }
     if(item.kind === 'fred_multi'){
       var fjobs = item.series.map(function(sd){
-        return fetchFred(sd.id).then(function(d){ var rs=resampleDaily(d.t, d.c, gran); return { n:sd.n, t:rs.t, c:rs.c }; });
+        return fetchFred(sd.id).then(function(d){ return { n:sd.n, t:d.t, c:d.c }; });
       });
       return Promise.all(fjobs).then(function(list){ return { s:list, src:'FRED · ICE BofA OAS' }; });
     }
@@ -1169,15 +1172,18 @@ function renderCard(item, data){
   if(compareItems.indexOf(item.id) >= 0) renderCompare();
 }
 function drawChart(chart, item, data){
-  var cutoff = rangeStartMs();
+  var cutoff = rangeStartMs(), _end = rangeEndMs();
   var series = [];
   var legend = data.s.length>1;
+  var isDaily = cacheGran(item)==='day';
   data.s.forEach(function(s){
+    var st = s.t, sc = s.c;
+    if(isDaily){ var _rs = resampleDaily(st, sc, state.gran); st = _rs.t; sc = _rs.c; }
     var t=[], c=[];
-    for(var i=0;i<s.t.length;i++){
-      if(s.c[i]==null) continue;
-      if(s.t[i] < cutoff) continue;
-      t.push(s.t[i]); c.push(s.c[i]);
+    for(var i=0;i<st.length;i++){
+      if(sc[i]==null) continue;
+      if(st[i] < cutoff || st[i] > _end) continue;
+      t.push(st[i]); c.push(sc[i]);
     }
     if(!t.length) return;
     if(item.normalize && c[0]){ var _base=c[0]; for(var _k=0;_k<c.length;_k++) c[_k]=c[_k]/_base*100; }
@@ -1266,7 +1272,7 @@ function refreshAll(){
       running++;
       setSpin(item, true);
       let gran = state.gran;
-      let ck = (item.kind==='static_us')?'month':gran;
+      let ck = cacheGran(item);
       fetchInstrument(item, gran).then(function(d){
         var full = { s:d.s, ts:now(), ok:true, stale:false, src:d.src };
         cacheSet(item.id, ck, full);
@@ -1295,7 +1301,7 @@ function primeFromCache(){
   var tasks = collectTasks();
   tasks.forEach(function(item){
     var gran = state.gran;
-    var ck = (item.kind==='static_us')?'month':gran;
+    var ck = cacheGran(item);
     var cached = cacheGet(item.id, ck);
     var c = cards[item.id];
     if(cached){
@@ -1342,15 +1348,8 @@ function applyRange(){
   renderCompare();
 }
 function onGranChange(){
-  // 颗粒度变化：清空缓存渲染，重新拉取（静态月度不受影响）
-  var tasks = collectTasks();
-  tasks.forEach(function(item){
-    if(item.kind==='static_us') return;
-    var cached = cacheGet(item.id, state.gran);
-    if(cached){ cached.stale=true; renderCard(item, cached); }
-    else { cards[item.id].rendered=false; }
-  });
-  refreshAll();
+  // 颗粒度变化：价格/国债等按日线缓存，渲染时客户端重采样，无需重新拉取
+  applyRange();
 }
 
 /* ============ 债务墙 ============ */
@@ -1470,7 +1469,7 @@ function renderCompare(){
     chipsEl.innerHTML = '<span style="color:var(--txt3);font-size:12px">暂无对比项：拖动下方任意图表到这里，或点卡片上的「＋对比」</span>';
     return;
   }
-  var cutoff = rangeStartMs();
+  var cutoff = rangeStartMs(), _end = rangeEndMs();
   var series = [];
   compareItems.forEach(function(id){
     var card = cards[id];
@@ -1478,8 +1477,10 @@ function renderCompare(){
     var multi = card.data.s.length > 1;
     card.data.s.forEach(function(s){
       if(!s || !s.t || !s.t.length) return;
+      var st = s.t, sc = s.c;
+      if(cacheGran(card.item)==='day'){ var _rs = resampleDaily(st, sc, state.gran); st = _rs.t; sc = _rs.c; }
       var t=[], c=[];
-      for(var i=0;i<s.t.length;i++){ if(s.c[i]==null) continue; if(s.t[i] < cutoff) continue; t.push(s.t[i]); c.push(s.c[i]); }
+      for(var i=0;i<st.length;i++){ if(sc[i]==null) continue; if(st[i] < cutoff || st[i] > _end) continue; t.push(st[i]); c.push(sc[i]); }
       if(!t.length) return;
       if(compareMode === 'norm'){
         var base = c[0];
@@ -1543,7 +1544,7 @@ function computeReturns(t, c){
   return out;
 }
 function corrMatrix(){
-  var cutoff = rangeStartMs();
+  var cutoff = rangeStartMs(), _end = rangeEndMs();
   var list = [];
   compareItems.forEach(function(id){
     var card = cards[id];
@@ -1551,8 +1552,10 @@ function corrMatrix(){
     var multi = card.data.s.length > 1;
     card.data.s.forEach(function(s){
       if(!s || !s.t || !s.t.length) return;
+      var st = s.t, sc = s.c;
+      if(cacheGran(card.item)==='day'){ var _rs = resampleDaily(st, sc, state.gran); st = _rs.t; sc = _rs.c; }
       var t=[], c=[];
-      for(var i=0;i<s.t.length;i++){ if(s.c[i]==null) continue; if(s.t[i] < cutoff) continue; t.push(s.t[i]); c.push(s.c[i]); }
+      for(var i=0;i<st.length;i++){ if(sc[i]==null) continue; if(st[i] < cutoff || st[i] > _end) continue; t.push(st[i]); c.push(sc[i]); }
       if(t.length < 4) return;
       var label = multi ? (card.item.name + (s.n ? ' · '+s.n : '')) : card.item.name;
       list.push({ name: label, ret: computeReturns(t, c) });
@@ -1638,7 +1641,7 @@ function refreshSection(secId, btn){
       running++;
       setSpin(item, true);
       let gran = state.gran;
-      let ck = (item.kind==='static_us')?'month':gran;
+      let ck = cacheGran(item);
       fetchInstrument(item, gran).then(function(d){
         var full = { s:d.s, ts:now(), ok:true, stale:false, src:d.src };
         cacheSet(item.id, ck, full);
