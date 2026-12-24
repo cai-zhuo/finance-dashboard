@@ -429,11 +429,12 @@ var CATEGORIES = [
     { id:'m_copper', name:'铜 (沪铜主力)', kind:'em', secid:'113.cum', unit:'元/吨', prec:0 },
     { id:'m_lithium', name:'锂 (碳酸锂主力)', kind:'em', secid:'225.lcm', unit:'元/吨', prec:0 }
   ]},
-  { id:'indices', title:'指数', tag:'按市场分组', note:'上：归一化对比 · 下：实际点位' , summary:[
+  { id:'indices', title:'指数', tag:'按市场分组 · 含估值', note:'上：归一化对比 + A股PE估值 · 下：实际点位；PE数据源中证指数(经CORS代理)，仅A股指数有' , summary:[
     { id:'idx_us', name:'美国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
       secids:[ {code:'100.SPX',n:'标普500'}, {code:'100.NDX',n:'纳斯达克100'}, {code:'105.SOXX',n:'SOXX'} ] },
     { id:'idx_cn', name:'中国指数（归一化）', kind:'em_multi', normalize:true, unit:'起点=100', prec:1,
-      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'}, {code:'124.HSTECH',n:'恒生科技'} ] }
+      secids:[ {code:'1.000905',n:'中证500'}, {code:'1.000300',n:'沪深300'}, {code:'1.000001',n:'上证指数'}, {code:'1.000688',n:'科创50'}, {code:'0.399006',n:'创业板指'}, {code:'1.512480',n:'半导体'}, {code:'124.HSTECH',n:'恒生科技'} ] },
+    { id:'idx_pe', name:'A股指数市盈率 PE(TTM)', kind:'index_pe', unit:'倍', prec:1 }
   ], items:[
     { id:'i_spx', name:'标普500', kind:'em', secid:'100.SPX', unit:'点', prec:2 },
     { id:'i_nasdaq', name:'纳斯达克100', kind:'em', secid:'100.NDX', unit:'点', prec:2 },
@@ -849,6 +850,28 @@ function fetchFred(seriesId){
     return { t:t, c:c };
   });
 }
+function fetchIndexPE(indexCode, name){
+  var key = 'ipe_'+indexCode;
+  if(sessionCache[key]) return Promise.resolve(sessionCache[key]);
+  var target = 'https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode='+indexCode+'&startDate=20100101&endDate='+ymd(now());
+  var url = 'https://api.allorigins.win/raw?url='+encodeURIComponent(target);
+  return fetchJson(url, {}, 25000).then(function(j){
+    var rows = (j && j.data) || [];
+    rows.sort(function(a,b){ var x=String(a.tradeDate), y=String(b.tradeDate); return x<y?-1:(x>y?1:0); });
+    var t=[], c=[];
+    rows.forEach(function(r){
+      var d = String(r.tradeDate||'');
+      if(d.length < 8) return;
+      var ts = parseDate(d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8));
+      var pe = parseFloat(r.peg);
+      if(ts && !isNaN(pe) && pe > 0){ t.push(ts); c.push(pe); }
+    });
+    if(!t.length) throw new Error('empty pe '+indexCode);
+    var res = { n:name, t:t, c:c };
+    sessionCache[key] = res;
+    return res;
+  });
+}
 function fetchEcoValue(country, indId, name){
   var key = 'eco_'+country+'_'+indId;
   if(sessionCache[key]) return Promise.resolve(sessionCache[key]);
@@ -985,6 +1008,17 @@ function fetchInstrument(item, gran){
         return fetchFred(sd.id).then(function(d){ var rs=resampleDaily(d.t, d.c, gran); return { n:sd.n, t:rs.t, c:rs.c }; });
       });
       return Promise.all(fjobs).then(function(list){ return { s:list, src:'FRED · ICE BofA OAS' }; });
+    }
+    if(item.kind === 'index_pe'){
+      var pejobs = [
+        fetchIndexPE('000300','沪深300'),
+        fetchIndexPE('000905','中证500'),
+        fetchIndexPE('000001','上证指数'),
+        fetchIndexPE('000688','科创50')
+      ];
+      return Promise.all(pejobs.map(function(p){ return p.catch(function(){ return null; }); })).then(function(list){
+        return { s: list.filter(function(x){ return x && x.t && x.t.length; }), src:'中证指数·滚动市盈率(TTM)' };
+      });
     }
     if(item.kind === 'macro_cn'){
       return Promise.all([
