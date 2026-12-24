@@ -199,6 +199,10 @@ body.has-compare{ padding-bottom:300px }
       <div class="seg" id="rangeSeg"></div>
       <span class="lbl" style="margin-left:8px">颗粒度</span>
       <div class="seg" id="granSeg"></div>
+      <button class="btn" id="navPrev" title="往前追溯一段时间">◀</button>
+      <button class="btn" id="navNext" title="往后回到最近">▶</button>
+      <button class="btn" id="navLatest" title="回到最新">最新</button>
+      <span class="status" id="navRange" style="padding:6px 10px;color:var(--txt2)">—</span>
       <button class="btn primary" id="refreshBtn">立即刷新</button>
       <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">就绪</span></div>
     </div>
@@ -407,9 +411,28 @@ function cacheAllKeys(){
 }
 
 /* ============ 全局状态 ============ */
-var state = { range:'6M', gran:'day' };
+var state = { range:'6M', gran:'day', offset:0 };
 var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y':3650 };
 var GRANS = { 'day':'日线', 'week':'周线', 'month':'月线' };
+function rangeEndMs(){ return now() - (state.offset||0)*86400000; }
+function rangeStartMs(){ return rangeEndMs() - RANGES[state.range]*86400000; }
+function navOffset(days){
+  state.offset = Math.max(0, (state.offset||0) + days);
+  var maxOff = Math.floor(3650 - RANGES[state.range]);
+  if(state.offset > maxOff) state.offset = maxOff;
+  applyRange();
+  updateNavDisplay();
+}
+function updateNavDisplay(){
+  var el = $('#navRange');
+  if(el){
+    var p = function(n){ return (n<10?'0':'')+n; };
+    var fs = function(ms){ var d=new Date(ms); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); };
+    el.textContent = fs(rangeStartMs()) + ' ~ ' + fs(rangeEndMs());
+  }
+  var nl = $('#navLatest');
+  if(nl) nl.classList.toggle('on', (state.offset||0) <= 0);
+}
 var cards = {};  // id -> card object
 var sessionCache = {}; // 会话级共享源缓存（国债/房价等去重）
 
@@ -1146,7 +1169,7 @@ function renderCard(item, data){
   if(compareItems.indexOf(item.id) >= 0) renderCompare();
 }
 function drawChart(chart, item, data){
-  var cutoff = now() - RANGES[state.range]*86400000;
+  var cutoff = rangeStartMs();
   var series = [];
   var legend = data.s.length>1;
   data.s.forEach(function(s){
@@ -1292,7 +1315,7 @@ function buildControls(){
     b.textContent = k;
     b.dataset.r = k;
     if(k===state.range) b.className='on';
-    b.onclick = function(){ state.range=k; document.querySelectorAll('#rangeSeg button').forEach(function(x){x.className=x.dataset.r===k?'on':'';}); applyRange(); };
+    b.onclick = function(){ state.range=k; state.offset=0; document.querySelectorAll('#rangeSeg button').forEach(function(x){x.className=x.dataset.r===k?'on':'';}); applyRange(); updateNavDisplay(); };
     rs.appendChild(b);
   });
   var gs = $('#granSeg');
@@ -1305,6 +1328,10 @@ function buildControls(){
     gs.appendChild(b);
   });
   $('#refreshBtn').onclick = refreshAll;
+  $('#navPrev').onclick = function(){ navOffset(RANGES[state.range]); };
+  $('#navNext').onclick = function(){ navOffset(-RANGES[state.range]); };
+  $('#navLatest').onclick = function(){ state.offset=0; applyRange(); updateNavDisplay(); };
+  updateNavDisplay();
 }
 function applyRange(){
   var tasks = collectTasks();
@@ -1443,7 +1470,7 @@ function renderCompare(){
     chipsEl.innerHTML = '<span style="color:var(--txt3);font-size:12px">暂无对比项：拖动下方任意图表到这里，或点卡片上的「＋对比」</span>';
     return;
   }
-  var cutoff = now() - RANGES[state.range]*86400000;
+  var cutoff = rangeStartMs();
   var series = [];
   compareItems.forEach(function(id){
     var card = cards[id];
@@ -1516,7 +1543,7 @@ function computeReturns(t, c){
   return out;
 }
 function corrMatrix(){
-  var cutoff = now() - RANGES[state.range]*86400000;
+  var cutoff = rangeStartMs();
   var list = [];
   compareItems.forEach(function(id){
     var card = cards[id];
