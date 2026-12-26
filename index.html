@@ -398,8 +398,19 @@ function cacheGet(id, gran){
   }catch(e){ return null; }
 }
 function cacheSet(id, gran, data){
-  try{ localStorage.setItem(cacheKey(id, gran), JSON.stringify({s:data.s, ts:data.ts})); }
-  catch(e){ /* 配额满时降级：清理最旧 */ try{ localStorage.removeItem(cacheKey(id, gran)); }catch(e2){} }
+  try{
+    var MAXP = 2600;
+    var slim = { ts: data.ts, s: (data.s||[]).map(function(s){
+      var t = s.t, c = s.c;
+      if(t && t.length > MAXP){ t = t.slice(t.length-MAXP); c = c.slice(c.length-MAXP); }
+      var o = { n:s.n, t:t, c:c };
+      if(s.step) o.step = true;
+      if(s.dash) o.dash = true;
+      return o;
+    }) };
+    localStorage.setItem(cacheKey(id, gran), JSON.stringify(slim));
+  }
+  catch(e){ try{ localStorage.removeItem(cacheKey(id, gran)); }catch(e2){} }
 }
 function cacheAllKeys(){
   var keys=[]; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('fd:'+CACHE_VER+':')===0) keys.push(k); } }catch(e){}
@@ -408,7 +419,7 @@ function cacheAllKeys(){
 
 /* ============ 全局状态 ============ */
 var state = { range:'6M', gran:'day' };
-var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y':3650 };
+var RANGES = { '1M':30, '3M':90, '6M':182, '1Y':365, '3Y':1095, '5Y':1825, '10Y':3650, '20Y':7300, '30Y':10950 };
 var GRANS = { 'day':'日线', 'week':'周线', 'month':'月线' };
 function rangeStartMs(){ return now() - RANGES[state.range]*86400000; }
 function cacheGran(item){
@@ -592,8 +603,8 @@ function fetchKlines(secid, gran, beg, end, lmt){
   });
 }
 function emFetch(secid, gran, years){
-  years = years || 10;
-  function lmtFor(y){ return gran==='day' ? Math.ceil(y*262)+50 : (gran==='week' ? Math.ceil(y*54)+20 : Math.ceil(y*13)+20); }
+  years = years || 30;
+  function lmtFor(y){ return Math.ceil(y*262)+50; }
   if(years <= 10){
     return fetchKlines(secid, gran, ymd(new Date(now()-years*365*86400000)), ymd(now()), lmtFor(years)).then(function(d){
       if(!d.t.length) throw new Error('empty em '+secid);
@@ -618,7 +629,7 @@ function emFetch(secid, gran, years){
   });
 }
 function tcFetch(code, gran){
-  var url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+encodeURIComponent(code)+','+'day'+','+dash(tenYearsAgo().getTime())+','+dash(now())+',,qfq';
+  var url = 'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+encodeURIComponent(code)+','+'day'+','+dash(now()-30*365*86400000)+','+dash(now())+',,qfq';
   return fetchText(url).then(function(txt){
     var j = JSON.parse(txt);
     var node = j && j.data && j.data[code];
@@ -637,7 +648,7 @@ function tcFetch(code, gran){
 }
 async function gateFetch(pair, gran){
   var interval = '1d';
-  var wantBars = 3650;
+  var wantBars = 10950;
   var all = [];
   var before = '';
   while(all.length < wantBars){
