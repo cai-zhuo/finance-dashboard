@@ -147,6 +147,17 @@ footer b{color:var(--txt2)}
 .cmp-btn:hover{ border-color:var(--accent); color:#fff }
 .zoom-btn{ background:none; border:1px solid var(--line); color:var(--txt2); border-radius:6px; padding:0 7px; font-size:11px; cursor:pointer; line-height:1.5; margin-right:6px; font-family:inherit }
 .zoom-btn:hover{ color:#fff; border-color:var(--accent) }
+.soxx-wrap{ margin:18px 0 4px; }
+.soxx-hd{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.soxx-hd h3{ font-size:15px; margin:0; font-weight:600; }
+.soxx-tbl{ width:100%; border-collapse:collapse; font-size:12.5px; }
+.soxx-tbl th,.soxx-tbl td{ padding:9px 10px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+.soxx-tbl th:first-child,.soxx-tbl td:first-child{ text-align:left; }
+.soxx-tbl th{ color:var(--txt3); font-weight:500; font-size:11.5px; }
+.soxx-tbl tbody tr:hover{ background:var(--panel2); }
+.soxx-code{ color:var(--txt3); font-size:11px; margin-left:6px; }
+.soxx-note{ color:var(--txt3); font-size:11.5px; margin-top:8px; }
+.soxx-loading{ color:var(--txt3); padding:16px 0; }
 .drag-handle{ cursor:grab; color:var(--txt3); font-size:13px; user-select:none; flex:none; line-height:1.1; padding:1px 3px 0 0 }
 .drag-handle:hover{ color:var(--txt2) }
 .drag-handle:active{ cursor:grabbing }
@@ -513,6 +524,11 @@ var STOCKS = { id:'stocks', title:'美股个股 / 公司', tag:'七巨头 · 伯
   { id:'us_brk', name:'伯克希尔·哈撒韦 BRK.B', kind:'sina_us', symbol:'brk.b', unit:'美元', prec:2 },
   { id:'us_anthropic', name:'Anthropic (ANT)', kind:'sina_us', symbol:'ant', unit:'美元', prec:2 }
 ]};
+var SOXX_TOP10 = [
+  { code:'NVDA', name:'英伟达' }, { code:'AVGO', name:'博通' }, { code:'AMD', name:'超威半导体' },
+  { code:'TXN', name:'德州仪器' }, { code:'QCOM', name:'高通' }, { code:'AMAT', name:'应用材料' },
+  { code:'MU', name:'美光科技' }, { code:'LRCX', name:'拉姆研究' }, { code:'ADI', name:'亚德诺' }, { code:'KLAC', name:'科磊' }
+];
 
 /* 债券：多序列卡片 */
 var BONDS = { id:'bonds', title:'债券：国债收益率与官方利率', tag:'收益率 YTM % / 政策利率 %', note:'国债收益率与官方政策利率已分成两张图；虚线阶梯=政策利率，实线=收益率', tip:'「国债收益率」=到期收益率(YTM)，由市场价格反推，中国2/5/10/30年约1%~2%。「官方政策利率」=央行设定的基准/政策利率：中国用LPR(贷款市场报价利率，1年约3%、5年约3.5%，属贷款利率口径，高于国债收益率属正常)；美国用联邦基金利率；日本用央行政策利率。', items:[
@@ -1064,7 +1080,69 @@ function buildSections(){
     el.appendChild(grid);
     root.appendChild(el);
     sec.items.forEach(function(item){ if(item.kind==='info') grid.appendChild(buildInfoCard(item)); else grid.appendChild(buildCard(item, false)); });
+    if(sec.id === 'stocks'){
+      var fx = document.createElement('div'); fx.className='soxx-wrap';
+      fx.innerHTML = '<div class="soxx-hd"><h3>SOXX 半导体头部公司财报（前10）</h3><span class="tag">最新报告期</span><button class="rsec-btn" title="刷新财报">↻</button></div><div class="soxx-body"></div>';
+      el.appendChild(fx);
+      var _sxb = fx.querySelector('.soxx-body');
+      renderSoxxFinance(_sxb);
+      var _sr = fx.querySelector('.rsec-btn');
+      if(_sr) _sr.onclick = function(){ renderSoxxFinance(_sxb); };
+    }
   });
+}
+function fmtUsdB(v){ if(v==null||isNaN(v)) return '—'; return (v/1e9).toFixed(2)+'B'; }
+function fmtPct(v){ if(v==null||isNaN(v)) return '—'; return (v>0?'+':'')+v.toFixed(1)+'%'; }
+function pctCls(v){ return (v==null||isNaN(v))?'':(v>=0?'up':'down'); }
+function fetchSoxxFinance(){
+  var key = 'soxx_fin';
+  if(sessionCache[key]) return Promise.resolve(sessionCache[key]);
+  var codes = SOXX_TOP10.map(function(x){ return '"'+x.code+'"'; }).join(',');
+  var filter = '(SECURITY_CODE in ('+codes+'))';
+  var url = 'https://datacenter.eastmoney.com/api/data/get?type=RPT_USF10_FN_GMAININDICATOR&sty=ALL&filter='+encodeURIComponent(filter)+'&p=1&ps=500&st=REPORT_DATE&sr=-1';
+  return fetchJson(url, {}, 25000).then(function(j){
+    var rows = (j && j.result && j.result.data) || [];
+    var map = {};
+    rows.forEach(function(r){ if(!map[r.SECURITY_CODE]) map[r.SECURITY_CODE] = r; });
+    var list = SOXX_TOP10.map(function(x){
+      var r = map[x.code];
+      if(!r) return null;
+      return {
+        code: x.code, name: r.SECURITY_NAME_ABBR || x.name,
+        date: String(r.STD_REPORT_DATE||r.REPORT_DATE||'').slice(0,10),
+        revenue: parseFloat(r.OPERATE_INCOME), revYoy: parseFloat(r.OPERATE_INCOME_YOY),
+        profit: parseFloat(r.PARENT_HOLDER_NETPROFIT), profitYoy: parseFloat(r.PARENT_HOLDER_NETPROFIT_YOY),
+        gross: parseFloat(r.GROSS_PROFIT_RATIO), netm: parseFloat(r.NET_PROFIT_RATIO),
+        roe: parseFloat(r.ROE_AVG), eps: parseFloat(r.BASIC_EPS)
+      };
+    }).filter(function(x){ return x; });
+    sessionCache[key] = list;
+    return list;
+  });
+}
+function renderSoxxFinance(el){
+  if(!el) return;
+  el.innerHTML = '<div class="soxx-loading">加载半导体财报中…</div>';
+  fetchSoxxFinance().then(function(list){
+    if(!list || !list.length){ el.innerHTML = '<div class="soxx-loading">财报数据获取失败，请稍后重试</div>'; return; }
+    var html = '<table class="soxx-tbl"><thead><tr><th>公司</th><th>报告期</th><th>营收</th><th>营收同比</th><th>净利润</th><th>净利润同比</th><th>毛利率</th><th>净利率</th><th>ROE</th><th>EPS</th></tr></thead><tbody>';
+    list.forEach(function(r){
+      html += '<tr>'+
+        '<td><b>'+r.name+'</b><span class="soxx-code">'+r.code+'</span></td>'+
+        '<td>'+r.date+'</td>'+
+        '<td>'+fmtUsdB(r.revenue)+'</td>'+
+        '<td class="'+pctCls(r.revYoy)+'">'+fmtPct(r.revYoy)+'</td>'+
+        '<td>'+fmtUsdB(r.profit)+'</td>'+
+        '<td class="'+pctCls(r.profitYoy)+'">'+fmtPct(r.profitYoy)+'</td>'+
+        '<td>'+fmtPct(r.gross)+'</td>'+
+        '<td>'+fmtPct(r.netm)+'</td>'+
+        '<td>'+fmtPct(r.roe)+'</td>'+
+        '<td>'+((r.eps==null||isNaN(r.eps))?'—':r.eps.toFixed(2))+'</td>'+
+        '</tr>';
+    });
+    html += '</tbody></table><div class="soxx-note">营收/净利润单位：十亿美元(USD)；同比为同比增速；数据源：东方财富·美股财报（各公司最新报告期）</div>';
+    el.innerHTML = html;
+  }).catch(function(){ el.innerHTML = '<div class="soxx-loading">财报数据获取失败，请稍后重试</div>'; });
 }
 function buildInfoCard(item){
   var el = document.createElement('div');
